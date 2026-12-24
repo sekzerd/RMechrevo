@@ -1,10 +1,7 @@
 # RMechrevo
 
 A Rust rewrite of the MECHREVO (Tongfang) laptop control console, built on
-[Native Shell (nsh)](https://nsh.dev): the window and layout are Rust, the
-hardware access lives in `crates/rm-core`.
-
-Original project: [L-Mechrevo](../../CS/L-Mechrevo) (C# / WPF, 57k lines).
+[Native Shell (nsh)](https://nsh.dev): the window and layout are Rust.
 
 ## Layout
 
@@ -47,12 +44,12 @@ only write is a no-op write of the current value.
 A tier is not one enum but four registers (the table is in
 `crates/rm-core/src/perf.rs`), written in order and read back:
 
-| tier | mode 0x7AB | trigger 0x767 | fan clamp 0x751 | turbo 0x45B |
-|---|---|---|---|---|
-| silent | 0x00 | 0x28 | 0xA0 | 1 |
-| balanced | 0x10 | 0x20 | 0x10 | 0 |
-| turbo | 0x00 | 0x20 | 0x00 | 0 |
-| custom | 0x10 | 0x20 | 0x10 | 0 |
+| tier     | mode 0x7AB | trigger 0x767 | fan clamp 0x751 | turbo 0x45B |
+| -------- | ---------- | ------------- | --------------- | ----------- |
+| silent   | 0x00       | 0x28          | 0xA0            | 1           |
+| balanced | 0x10       | 0x20          | 0x10            | 0           |
+| turbo    | 0x00       | 0x20          | 0x00            | 0           |
+| custom   | 0x10       | 0x20          | 0x10            | 0           |
 
 Bits the tier does not own (keyboard brightness in `0x7AB`, its enable bit,
 the trigger's shortcut bits, strong cooling in the clamp) are preserved.
