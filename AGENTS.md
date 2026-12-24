@@ -50,6 +50,33 @@ nsh test ui
 D:/SDK/rust/rustup/toolchains/stable-x86_64-pc-windows-msvc/bin/cargo.exe test -p rm-core
 ```
 
+`nsh test ui` 要真读本机 EC（断言里有两路转速），**不进 CI**；CI 只跑两个工作区的
+fmt / clippy / cargo test（硬件测试没有 EC 时会自己跳过）。
+
+## 界面约定
+
+- 左侧栏 6 个页面图标 + 底部固定的「设置」（原来的 EC 状态点已经去掉，EC 状态在设置页
+  「本机」卡片里）。
+- 右上角是 HUD 图标（`EC4A`，速度表），点开/点关 `overlay()` 里的悬浮面板
+  （模式 / CPU / GPU / 风扇 / 电量）；`state::hud_open` / `hud_toggle`。
+- 性能档位顺序统一 **Silent → Balanced → Turbo → Custom**，总览页和性能页两处都要改。
+- 设置里的主题、界面语言用 `nsh_base::select` 的 `combo()`（`ui/src/ui.rs`）：值是 slug
+  （`system` / `light` / `dark`，语言 `system` / `en` / `zh-CN`），语言 `system` 存 `None`
+  跟随系统。下拉样式靠 `render_item` + `popup_style` 自己画，别指望主题 token。
+- 设置页底部有版本号（`app_info().version`，打包前由 workflow 从 tag 写进 `ui/nsh.json`）
+  和「检查更新」按钮：`fetch` 查 `api.github.com/repos/sekzerd/RMechrevo/releases/latest`，
+  需要 `ui/nsh.json` 的 `capabilities.network.hosts` 与 `openUrl.schemes`；有新版就
+  `open_url` 打开发布页，不自动下载安装。
+
+## 发布
+
+`.github/workflows/release.yml`：推 `v*.*.*` 标签触发。`check` 跑 fmt/clippy/test；
+`release` 装 nsh、把 tag 版本写进 `ui/nsh.json` 与 `ui/Cargo.toml`、
+`nsh package ui --target windows`，把 `.nsh/out/RMechrevo/RMechrevo.exe` 复制成
+`RMechrevo-<version>.exe` 上传 GitHub Release。发布前本地先跑一遍两个工作区的
+`cargo fmt --check` / `clippy`，并把 `ui/nsh.json`、`ui/Cargo.toml`、`crates/*/Cargo.toml`
+和两个 `Cargo.lock` 的版本一起升好再打标签。
+
 `crates/rm-core/examples/` 下：
 
 - `probe_sample.rs` 打印一次真实采样，`probe_display.rs` 打印显示枚举，

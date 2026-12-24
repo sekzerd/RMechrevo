@@ -47,6 +47,7 @@ pub fn App() -> impl IntoElement {
                             .child(pages::page_content()),
                     ),
             )
+            .child(shell::hud_layer())
             .child(shell::toast_layer())
     };
     let mut bar = TitleBarOptions::default();

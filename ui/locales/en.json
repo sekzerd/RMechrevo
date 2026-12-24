@@ -193,5 +193,18 @@
   "Cannot write the firmware backup": "Cannot write the firmware backup",
   "Changing the clock offset needs an elevated process": "Changing the clock offset needs an elevated process",
   "The clock offset is outside the driver range": "The clock offset is outside the driver range",
-  "The graphics driver refused the clock offset": "The graphics driver refused the clock offset"
+  "The graphics driver refused the clock offset": "The graphics driver refused the clock offset",
+  "HUD": "HUD",
+  "Mode": "Mode",
+  "Theme": "Theme",
+  "Interface language": "Interface language",
+  "Updates": "Updates",
+  "Version": "Version",
+  "Check for updates": "Check for updates",
+  "Checks the latest GitHub release of this repository": "Checks the latest GitHub release of this repository",
+  "You are on the latest version (%{0})": "You are on the latest version (%{0})",
+  "Update available: %{0}": "Update available: %{0}",
+  "Update check failed: %{0}": "Update check failed: %{0}",
+  "The release answer had no version": "The release answer had no version",
+  "No release has been published yet": "No release has been published yet"
 }

@@ -5,19 +5,19 @@ use nsh_core::prelude::*;
 
 use crate::i18n::tr;
 use crate::nav::{Page, page};
-use crate::state::{ec_ready, mode, mode_name, toast_error, toast_text};
+use crate::state::{hud_open, hud_toggle, toast_error, toast_text};
 use crate::theme::{Ellipsis, MotionStyle, Weight, ui, ui_text};
 use crate::ui::{glyph, hint, icon, toast_bubble};
 
-/// The rail's items in order with their label keys.
-const NAV_ITEMS: [(&str, &str, &str); 7] = [
+/// The rail's items in order with their label keys; Settings sits apart at
+/// the bottom of the rail.
+const NAV_ITEMS: [(&str, &str, &str); 6] = [
     ("dashboard", glyph::DASHBOARD, "Dashboard"),
     ("performance", glyph::PERFORMANCE, "Performance"),
     ("battery", glyph::BATTERY, "Battery"),
     ("display", glyph::DISPLAY, "Display"),
     ("lighting", glyph::KEYBOARD, "Lighting"),
     ("graphics", glyph::GRAPHICS, "Graphics"),
-    ("settings", glyph::SETTINGS, "Settings"),
 ];
 
 fn page_of(id: &str) -> Page {
@@ -81,27 +81,7 @@ pub fn rail_view() -> impl IntoElement {
                 .map(|&(id, g, label)| rail_item(id, g, label)),
         )
         .child(view().flex_1())
-        .child(
-            view()
-                .w(px(44.0))
-                .h(px(28.0))
-                .items_center()
-                .justify_center()
-                .tooltip(hint(move || {
-                    if ec_ready() {
-                        tr("EC bridge ready")
-                    } else {
-                        tr("EC bridge unavailable")
-                    }
-                }))
-                .child(view().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(move || {
-                    if ec_ready() {
-                        ui().success
-                    } else {
-                        ui().danger
-                    }
-                })),
-        )
+        .child(rail_item("settings", glyph::SETTINGS, "Settings"))
 }
 
 /// The 52 px title bar of the app's own.
@@ -154,23 +134,125 @@ pub fn title_bar_view() -> impl IntoElement {
         .child(view().flex_1())
         .child(
             view()
+                .role(AccessibilityRole::Button)
+                .test_id("hud-toggle")
+                .label(move || tr("HUD"))
+                .tooltip(hint(move || tr("HUD")))
                 .window_drag(false)
-                .h(px(26.0))
-                .px(px(12.0))
-                .rounded(px(999.0))
-                .bg(move || ui().card)
-                .border_1()
-                .border_color(move || ui().border)
+                .w(px(32.0))
+                .h(px(32.0))
+                .rounded(px(8.0))
                 .items_center()
                 .justify_center()
-                .child(ui_text(
-                    move || mode_name(mode().get()),
-                    11.0,
-                    Weight::Fixed(600),
-                    |p| p.accent,
-                ))
-                .test_id("title-mode"),
+                .bg(move || {
+                    if hud_open() {
+                        ui().subtle
+                    } else {
+                        transparent_black()
+                    }
+                })
+                .motion(140.0)
+                .hover(|s| s.bg(move || ui().hover))
+                .on_press(hud_toggle)
+                .child(icon(glyph::HUD, 17.0, move |p| {
+                    if hud_open() { p.accent } else { p.muted }
+                })),
         )
+}
+
+/// The HUD: a compact panel with the numbers worth watching, over the page
+/// while the HUD icon is on. Pressing it puts it away again.
+pub fn hud_layer() -> impl IntoElement {
+    when(hud_open, move || {
+        view()
+            .role(AccessibilityRole::Button)
+            .test_id("hud-panel")
+            .label(move || tr("HUD"))
+            .on_press(hud_toggle)
+            .absolute()
+            .top(px(58.0))
+            .right(px(14.0))
+            .w(px(232.0))
+            .p(px(12.0))
+            .rounded(px(12.0))
+            .bg(move || ui().card)
+            .border_1()
+            .border_color(move || ui().border)
+            .shadow([BoxShadow {
+                offset_y: px(6.0),
+                blur: px(18.0),
+                color: crate::theme::rgb_hex(0x000000).opacity(0.22).into(),
+                ..BoxShadow::default()
+            }])
+            .flex_col()
+            .gap(px(6.0))
+            .child(hud_row(
+                move || tr("Mode"),
+                move || crate::state::mode_name(crate::state::mode().get()),
+            ))
+            .child(hud_row(
+                move || tr("CPU"),
+                move || {
+                    let sample = crate::state::sample().get();
+                    format!(
+                        "{} · {:.0} %",
+                        crate::format::temperature(sample.cpu_temp),
+                        sample.cpu_load
+                    )
+                },
+            ))
+            .child(hud_row(
+                move || tr("GPU"),
+                move || {
+                    let sample = crate::state::sample().get();
+                    format!(
+                        "{} · {:.0} %",
+                        crate::format::temperature(sample.gpu_temp),
+                        sample.gpu_load.unwrap_or(0.0)
+                    )
+                },
+            ))
+            .child(hud_row(
+                move || tr("Fans"),
+                move || {
+                    let fans = crate::state::sample().get().fans.clone();
+                    format!(
+                        "{} · {}",
+                        crate::format::rpm(fans.cpu),
+                        crate::format::duty(fans.cpu_duty)
+                    )
+                },
+            ))
+            .child(hud_row(
+                move || tr("Battery"),
+                move || {
+                    let battery = crate::state::sample().get().battery.clone();
+                    battery
+                        .percent
+                        .map(|percent| format!("{percent} %"))
+                        .unwrap_or_else(|| "—".to_owned())
+                },
+            ))
+    })
+}
+
+fn hud_row(
+    label: impl IntoReactive<SharedString>,
+    value: impl Fn() -> String + Copy + 'static,
+) -> impl IntoElement {
+    let label = label.into_reactive();
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .child(ui_text(
+            move || label.get(),
+            11.0,
+            Weight::Body,
+            |p| p.muted,
+        ))
+        .child(view().flex_1())
+        .child(ui_text(value, 12.0, Weight::Fixed(600), |p| p.text))
 }
 
 /// The toast, while one is showing.

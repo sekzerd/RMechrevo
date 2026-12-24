@@ -1,6 +1,7 @@
 //! The pieces every page is built from: the Fluent icon font, headings, cards,
 //! gauges, segmented buttons, steppers, pills and the toast.
 
+use nsh_base::{SelectEntry, SelectItem, SelectValue, select};
 use nsh_core::BoxShadow;
 use nsh_core::prelude::*;
 
@@ -22,6 +23,8 @@ pub mod glyph {
     pub const DISPLAY: &str = "\u{E7F4}";
     pub const KEYBOARD: &str = "\u{E765}";
     pub const GRAPHICS: &str = "\u{E950}";
+    pub const HUD: &str = "\u{EC4A}";
+    pub const CHEVRON_DOWN: &str = "\u{E70D}";
     pub const SETTINGS: &str = "\u{E713}";
     pub const CPU: &str = "\u{E950}";
     pub const MEMORY: &str = "\u{E964}";
@@ -389,6 +392,80 @@ pub fn hint(content: impl IntoReactive<SharedString>) -> AnyElement {
             |_| col(0xFFFFFF),
         ))
         .into_element()
+}
+
+/// A drop-down: the trigger shows the current choice with a chevron, the
+/// open list offers the rest. `value` is the stored choice's slug, `label`
+/// what the trigger shows for it.
+pub fn combo(
+    test_id: &'static str,
+    accessibility_label: impl Fn() -> String + Copy + 'static,
+    value: impl Fn() -> String + Copy + 'static,
+    label: impl Fn() -> String + Copy + 'static,
+    items: impl Fn() -> Vec<SelectItem> + Copy + 'static,
+    on_pick: impl Fn(&str) + 'static,
+) -> impl IntoElement {
+    select()
+        .test_id(test_id)
+        .accessibility_label(move || Some(SharedString::from(accessibility_label())))
+        .items(items)
+        .value(move || SelectValue::from(value()))
+        .on_change(move |next: &Option<SharedString>| {
+            if let Some(next) = next {
+                on_pick(next.as_ref());
+            }
+        })
+        .render_item(move |entry: &SelectEntry| {
+            let slug = entry.value.to_string();
+            let slug_for_bg = slug.clone();
+            let title = entry.title.to_string();
+            view()
+                .test_id(&format!("{test_id}-{slug}"))
+                .h(px(32.0))
+                .px(px(10.0))
+                .rounded(px(6.0))
+                .items_center()
+                .justify_center()
+                .bg(move || {
+                    if value() == slug_for_bg {
+                        ui().subtle
+                    } else {
+                        transparent_black()
+                    }
+                })
+                .child(ui_text(
+                    move || title.clone(),
+                    12.0,
+                    Weight::Fixed(600),
+                    move |p| {
+                        if value() == slug { p.accent } else { p.text }
+                    },
+                ))
+        })
+        .trigger(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(8.0))
+                .w(px(190.0))
+                .h(px(32.0))
+                .px(px(10.0))
+                .rounded(px(7.0))
+                .bg(move || ui().subtle)
+                .border_1()
+                .border_color(move || ui().border)
+                .child(ui_text(label, 12.0, Weight::Fixed(600), |p| p.text))
+                .child(icon(glyph::CHEVRON_DOWN, 11.0, |p| p.muted)),
+        )
+        .popup_style(move |s| {
+            s.bg(ui().card)
+                .border_1()
+                .border_color(ui().border)
+                .rounded(px(8.0))
+                .p(px(4.0))
+        })
+        .list_style(move |s| s.gap(px(1.0)))
 }
 
 /// A toast pinned to the bottom of the window.

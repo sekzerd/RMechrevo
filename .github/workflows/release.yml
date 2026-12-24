@@ -1,0 +1,150 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    name: Format, clippy and tests (Windows x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            ui -> target
+
+      - name: Format check
+        run: |
+          cargo fmt --all --check
+          cargo fmt --manifest-path ui/Cargo.toml --check
+
+      # The hardware tests read the laptop's EC and skip themselves when the
+      # bridge or the GPU is missing, so they run on the runner as well.
+      - name: Tests
+        run: |
+          cargo test --workspace
+          cargo test --manifest-path ui/Cargo.toml
+
+      - name: Clippy
+        run: |
+          cargo clippy --workspace --all-targets
+          cargo clippy --manifest-path ui/Cargo.toml --all-targets
+
+  release:
+    name: Package and publish
+    needs: check
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            ui -> target
+
+      # nsh builds the app in its generated workspace, which is not on disk
+      # until `nsh package` runs, so rust-cache cannot cover its target dir.
+      - name: Cache nsh build outputs
+        uses: actions/cache@v4
+        with:
+          path: ui/.nsh/rust/target
+          key: ${{ runner.os }}-nsh-${{ hashFiles('ui/Cargo.lock', 'crates/rm-core/Cargo.toml', 'crates/rm-types/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-nsh-
+
+      - name: Install nsh
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Stamp the tag into the manifests
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            Write-Error "Tag '$tag' does not match the vX.Y.Z pattern"
+            exit 1
+          }
+          $version = $tag.TrimStart('v')
+          $path = "ui/nsh.json"
+          $json = Get-Content $path -Raw | ConvertFrom-Json
+          $json.version = $version
+          $json | ConvertTo-Json -Depth 10 | Set-Content $path -Encoding utf8
+          Get-Content $path
+          $manifest = "ui/Cargo.toml"
+          (Get-Content $manifest -Raw) -replace '(?m)^version = "[^"]+"', "version = ""$version""" | Set-Content $manifest -Encoding utf8 -NoNewline
+
+      - name: Build the standalone exe
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          nsh package ui --target windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $built = ".nsh/out/RMechrevo/RMechrevo.exe"
+          if (-not (Test-Path $built)) {
+            Get-ChildItem ".nsh/out" -Recurse | Format-Table FullName
+            Write-Error "nsh package produced no executable"
+            exit 1
+          }
+          $single = "RMechrevo-$version.exe"
+          Copy-Item $built $single -Force
+          Get-Item $single | Format-Table Name, Length
+
+      - name: Collect the release files
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $files = @("RMechrevo-$version.exe")
+          foreach ($file in $files) {
+            if (-not (Test-Path $file)) {
+              Write-Error "missing release asset $file"
+              exit 1
+            }
+          }
+          $digest = (Get-FileHash "RMechrevo-$version.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "RMechrevo ${{ github.ref_name }}`n`nRMechrevo-$version.exe  sha256 $digest" | Set-Content notes.txt -Encoding utf8
+          "RELEASE_FILES=$($files -join ',')" >> $env:GITHUB_ENV
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RMechrevo-${{ github.ref_name }}
+          path: RMechrevo-*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: RMechrevo ${{ github.ref_name }}
+          body_path: notes.txt
+          files: ${{ env.RELEASE_FILES }}
+          fail_on_unmatched_files: true

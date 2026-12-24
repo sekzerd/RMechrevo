@@ -31,6 +31,28 @@ pub fn display() -> Signal<DisplayState> {
     global::<DisplayState>()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{is_newer, version_parts};
+
+    #[test]
+    fn the_version_compares_as_numbers() {
+        assert!(is_newer("v0.10.0", "0.9.1"));
+        assert!(is_newer("0.2.1", "0.2"));
+        assert!(!is_newer("0.2.0", "0.2"));
+        assert!(is_newer("1.0.0", "0.99.99"));
+        assert!(!is_newer("v0.1.0", "0.1.0"));
+        assert!(!is_newer("0.0.9", "0.1.0"));
+    }
+
+    #[test]
+    fn a_tag_parses_with_or_without_the_v() {
+        assert_eq!(version_parts("v1.2.3"), vec![1, 2, 3]);
+        assert_eq!(version_parts("0.1.0"), vec![0, 1, 0]);
+        assert_eq!(version_parts("0.2.0-rc1"), vec![0, 2, 0]);
+    }
+}
+
 /// The machine's identity: read once from the registry, never a signal
 /// because it cannot change while the app runs.
 pub fn machine() -> Machine {
@@ -283,6 +305,130 @@ pub fn apply_overclock(core: i32, memory: i32) {
         Err(failure) => toast(tr_args(&failure.key, &failure.args), true),
     }
 }
+
+/* --------------------------------------------------------------- updates */
+
+/// The app's version: the packaged one when running from a package, else the
+/// crate's.
+pub fn version() -> String {
+    nsh_core::element::app_info()
+        .and_then(|info| info.version)
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned())
+}
+
+#[derive(Clone, Copy, PartialEq, Default)]
+struct UpdateChecking(bool);
+
+pub fn update_checking() -> bool {
+    global::<UpdateChecking>().get().0
+}
+
+/// `1.2.3` (with or without a leading `v`) as numbers, for comparing versions.
+fn version_parts(text: &str) -> Vec<u32> {
+    text.trim()
+        .trim_start_matches('v')
+        .split('.')
+        .map(|part| {
+            part.chars()
+                .take_while(|character| character.is_ascii_digit())
+                .collect::<String>()
+                .parse::<u32>()
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+fn is_newer(candidate: &str, current: &str) -> bool {
+    let candidate = version_parts(candidate);
+    let current = version_parts(current);
+    for index in 0..candidate.len().max(current.len()) {
+        let left = candidate.get(index).copied().unwrap_or(0);
+        let right = current.get(index).copied().unwrap_or(0);
+        if left != right {
+            return left > right;
+        }
+    }
+    false
+}
+
+/// Asks GitHub for the latest release; a newer one opens its release page.
+/// Skipped in a development build, where `nsh test` must stay offline.
+pub fn check_for_updates() {
+    if update_checking() {
+        return;
+    }
+    global::<UpdateChecking>().set(UpdateChecking(true));
+    let current = version();
+    spawn(async move {
+        let request = nsh_core::platform::HttpRequest::get(
+            "https://api.github.com/repos/sekzerd/RMechrevo/releases/latest",
+        )
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "RMechrevo");
+        let outcome = nsh_core::element::fetch(request).await;
+        let mut opened = None;
+        match outcome {
+            Ok(response) if response.ok() => {
+                let body = response.text();
+                match serde_json::from_str::<serde_json::Value>(&body)
+                    .ok()
+                    .and_then(|json| json.get("tag_name")?.as_str().map(str::to_owned))
+                {
+                    Some(tag) if is_newer(&tag, &current) => {
+                        toast(
+                            tr_args("Update available: %{0}", std::slice::from_ref(&tag)),
+                            false,
+                        );
+                        if let Some(url) = serde_json::from_str::<serde_json::Value>(&body)
+                            .ok()
+                            .and_then(|json| json.get("html_url")?.as_str().map(str::to_owned))
+                        {
+                            opened = Some(url);
+                        }
+                    }
+                    Some(_) => toast(
+                        tr_args(
+                            "You are on the latest version (%{0})",
+                            std::slice::from_ref(&current),
+                        ),
+                        false,
+                    ),
+                    None => toast(tr("The release answer had no version"), true),
+                }
+            }
+            Ok(response) if response.status() == 404 => {
+                toast(tr("No release has been published yet"), false)
+            }
+            Ok(response) => toast(
+                tr_args(
+                    "Update check failed: %{0}",
+                    &[format!("HTTP {}", response.status())],
+                ),
+                true,
+            ),
+            Err(message) => toast(tr_args("Update check failed: %{0}", &[message]), true),
+        }
+        if let Some(url) = opened {
+            let _ = nsh_core::element::open_url(url).await;
+        }
+        global::<UpdateChecking>().set(UpdateChecking(false));
+    });
+}
+
+/* ------------------------------------------------------------------- hud */
+
+/// Whether the HUD panel is showing over the page.
+pub fn hud_open() -> bool {
+    global::<HudOpen>().get().0
+}
+
+pub fn hud_toggle() {
+    let next = !hud_open();
+    global::<HudOpen>().set(HudOpen(next));
+}
+
+#[derive(Clone, Copy, PartialEq, Default)]
+struct HudOpen(bool);
 
 #[derive(Clone, Copy, PartialEq, Default)]
 struct DraftCore(i32);

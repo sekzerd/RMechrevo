@@ -65,8 +65,13 @@ channel, plus a software carousel at eight speeds), graphics page (integrated
 only / hybrid / discrete direct through the UEFI variable with a backup and
 read-back, NVIDIA core and memory clock offsets with driver range checks),
 screen colour (six software presets as gamma ramp plus colour matrix, ICC
-profile association with read-back), appearance/accent/language/animation/
-interval settings, bilingual UI through `locales/`.
+profile association with read-back), settings (theme and interface language as
+drop-downs — System / Light / Dark and System / English / 简体中文, the system
+language by default — accent, animation, sampling interval, the version and a
+"Check for updates" button that asks GitHub for the latest release), the shell
+(Settings pinned to the bottom of the rail, a HUD icon in the title bar that
+toggles a compact panel with the tier, CPU, GPU, fans and battery), tiers in
+the order Silent, Balanced, Turbo, Custom, bilingual UI through `locales/`.
 
 Not yet: per-key HID RGB (this machine has no `VID_048D` lighting device),
 keybar/logo lighting; a fan-curve editor — this machine's EC window holds no
@@ -75,6 +80,24 @@ curve table and no duty write port (`0xB20`/`0xC83C` read back `0xFF`), see
 liquid cooling, the vendor's own hardware colour calibration (GCU), battery
 care policies, hotkeys, tray, overlays, auto-start, self-update, community
 curves.
+
+## Releasing
+
+`.github/workflows/release.yml` runs on a `v*.*.*` tag (for example `v0.1.0`):
+
+1. `check`: `cargo fmt --check`, `cargo test` and `cargo clippy` on both
+   workspaces;
+2. `release`: installs nsh, stamps the tag into `ui/nsh.json` and
+   `ui/Cargo.toml`, runs `nsh package ui --target windows`, copies
+   `.nsh/out/RMechrevo/RMechrevo.exe` to `RMechrevo-<version>.exe` and
+   publishes it on a GitHub release with its sha256 in the notes.
+
+`nsh test ui` needs the laptop's EC bridge and is not part of CI.
+
+```bash
+git tag -a v0.1.0 -m "RMechrevo 0.1.0"
+git push origin main v0.1.0
+```
 
 ## Build and run
 

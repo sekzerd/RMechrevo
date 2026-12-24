@@ -16,9 +16,9 @@ use crate::ui::{bar, card, card_with, gauge, page_heading, segment};
 fn segments() -> impl IntoElement {
     view().flex_row().gap(px(6.0)).children(
         [
-            ("Turbo", PerfMode::Turbo),
-            ("Balanced", PerfMode::Balanced),
             ("Silent", PerfMode::Silent),
+            ("Balanced", PerfMode::Balanced),
+            ("Turbo", PerfMode::Turbo),
             ("Custom", PerfMode::Custom),
         ]
         .into_iter()

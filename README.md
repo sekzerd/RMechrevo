@@ -67,7 +67,12 @@ NVIDIA 遥测、显示模式；只有一次「写回原值」的空写测试，�
 - 灯效页：键盘背光开关、四档亮度、常亮颜色、呼吸 / 彩虹、软件轮播（八档速度）
 - 显卡页：仅核显 / 混合 / 独显直连（UEFI 变量，重启生效，写前备份、写后回读）、
   NVIDIA 核心/显存频率偏移（驱动范围校验 + 回读）
-- 设置：浅色/深色/跟随系统、强调色、语言（中文/英文/跟随系统）、动画、采样间隔
+- 设置：主题（跟随系统 / 浅色 / 深色，下拉框）、强调色、界面语言（跟随系统 / English / 简体中文，
+  下拉框，默认跟随系统）、动画、采样间隔、版本号与「检查更新」（查 GitHub 最新 release，
+  有新版打开下载页）
+- 壳层：左侧栏底部固定「设置」（替代原来的 EC 状态点），右上角是 HUD 图标，点开是
+  模式 / CPU / GPU / 风扇 / 电量 的悬浮面板
+- 性能档位顺序统一为 Silent → Balanced → Turbo → Custom（总览页与性能页）
 - 全部用户文案走 `locales/`，源码里只有英文 key
 
 未实现（原版有）：
@@ -96,6 +101,22 @@ cargo run --manifest-path ui/Cargo.toml
 ```
 
 注意：本机 PATH 上的 `cargo` 是包装器，构建后端 crate 时请用 rustup 工具链的 cargo。
+
+## 发布
+
+`.github/workflows/release.yml` 在推送 `v*.*.*` 标签（例如 `v0.1.0`）时触发：
+
+1. `check`：两个工作区的 `cargo fmt --check`、`cargo test`、`cargo clippy`；
+2. `release`：装 nsh、把标签版本写进 `ui/nsh.json` 与 `ui/Cargo.toml`、
+   `nsh package ui --target windows`，把 `.nsh/out/RMechrevo/RMechrevo.exe` 复制成
+   `RMechrevo-<version>.exe`，发布到 GitHub Release（带 sha256 说明）。
+
+`nsh test ui` 依赖本机 EC 桥，不在 CI 里跑。
+
+```bash
+git tag -a v0.1.0 -m "RMechrevo 0.1.0"
+git push origin main v0.1.0
+```
 
 ## 需要驱动
 

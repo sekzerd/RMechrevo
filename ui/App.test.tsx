@@ -70,3 +70,44 @@ test("the chinese locale translates the shell", async () => {
   const texts = app.texts();
   expect(texts.some((text) => text.includes("总览"))).toBe(true);
 });
+
+test("the HUD icon opens and closes the panel", async () => {
+  const app = await open(".", window);
+  await app.press("id:hud-toggle");
+  expect(app.texts()).toContain("Mode");
+  // It floats over the page in the top right corner, 14 px from the edge.
+  const panel = app.layout("id:hud-panel");
+  expect(panel).not.toBeNull();
+  expect((panel?.x ?? 0) + (panel?.width ?? 0)).toBeGreaterThan(window.width - 30);
+  expect(panel?.y ?? 999).toBeLessThan(80);
+  await app.press("id:hud-panel");
+  expect(app.texts()).not.toContain("Mode");
+});
+
+test("the appearance and language pickers are drop-downs", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-settings");
+  await app.press("id:appearance-select");
+  expect(app.texts()).toContain("Dark");
+  await app.press("id:appearance-select-dark");
+  expect(app.storage()["settings"]).toContain('"appearance":"dark"');
+  // Put the theme back so the next run starts from the default.
+  await app.press("id:appearance-select");
+  await app.press("id:appearance-select-system");
+  expect(app.storage()["settings"]).toContain('"appearance":"system"');
+  await app.press("id:language-select");
+  expect(app.texts()).toContain("简体中文");
+  await app.press("id:language-select-zh-CN");
+  expect(app.storage()["settings"]).toContain('"language":"zh-CN"');
+  await app.press("id:language-select");
+  await app.press("id:language-select-system");
+  expect(app.storage()["settings"]).toContain('"language":null');
+});
+
+test("the settings page shows the version and the update button", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-settings");
+  const texts = app.texts();
+  expect(texts.some((text) => /^RMechrevo \d+\.\d+\.\d+$/.test(text))).toBe(true);
+  expect(texts).toContain("Check for updates");
+});

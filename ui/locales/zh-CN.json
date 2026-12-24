@@ -193,5 +193,18 @@
   "Cannot write the firmware backup": "无法写固件备份",
   "Changing the clock offset needs an elevated process": "写频率偏移需要管理员权限",
   "The clock offset is outside the driver range": "频率偏移超出驱动允许范围",
-  "The graphics driver refused the clock offset": "显卡驱动拒绝了频率偏移"
+  "The graphics driver refused the clock offset": "显卡驱动拒绝了频率偏移",
+  "HUD": "HUD",
+  "Mode": "模式",
+  "Theme": "主题",
+  "Interface language": "界面语言",
+  "Updates": "更新",
+  "Version": "版本",
+  "Check for updates": "检查更新",
+  "Checks the latest GitHub release of this repository": "查询本仓库在 GitHub 上的最新发布",
+  "You are on the latest version (%{0})": "已经是最新版本（%{0}）",
+  "Update available: %{0}": "有可用更新：%{0}",
+  "Update check failed: %{0}": "检查更新失败：%{0}",
+  "The release answer had no version": "发布信息里没有版本号",
+  "No release has been published yet": "还没有发布过版本"
 }

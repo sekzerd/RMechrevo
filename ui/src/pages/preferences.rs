@@ -4,11 +4,21 @@ use std::rc::Rc;
 
 use nsh_core::prelude::*;
 
+use nsh_base::SelectItem;
+
 use crate::i18n::{available_languages, language_name, tr};
 use crate::settings::{self, settings};
 use crate::state::{self, ec_ready};
 use crate::theme::{MotionStyle, THEME_COLORS, Weight, is_theme_color, ui, ui_text, wash};
-use crate::ui::{card, page_heading, segment, stat_row, toggle};
+use crate::ui::{button, card, combo, page_heading, segment, stat_row, toggle};
+
+fn appearance_name(slug: &str) -> String {
+    tr(match slug {
+        "light" => "Light",
+        "dark" => "Dark",
+        _ => "System",
+    })
+}
 
 fn appearance_card() -> impl IntoElement {
     card(
@@ -19,21 +29,28 @@ fn appearance_card() -> impl IntoElement {
             .child(
                 view()
                     .flex_row()
-                    .gap(px(6.0))
-                    .child(segment(
-                        || tr("System"),
-                        || settings().get().appearance == "system",
-                        || settings::change(|settings| settings.appearance = "system".to_owned()),
-                    ))
-                    .child(segment(
-                        || tr("Light"),
-                        || settings().get().appearance == "light",
-                        || settings::change(|settings| settings.appearance = "light".to_owned()),
-                    ))
-                    .child(segment(
-                        || tr("Dark"),
-                        || settings().get().appearance == "dark",
-                        || settings::change(|settings| settings.appearance = "dark".to_owned()),
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        ui_text(move || tr("Theme"), 12.0, Weight::Body, |p| p.muted)
+                            .w(px(140.0))
+                            .flex_shrink_0(),
+                    )
+                    .child(combo(
+                        "appearance-select",
+                        || tr("Appearance"),
+                        || settings().get().appearance,
+                        || appearance_name(&settings().get().appearance),
+                        || {
+                            vec![
+                                SelectItem::new("system", tr("System")),
+                                SelectItem::new("light", tr("Light")),
+                                SelectItem::new("dark", tr("Dark")),
+                            ]
+                        },
+                        |picked| {
+                            settings::change(|settings| settings.appearance = picked.to_owned())
+                        },
                     )),
             )
             .child(
@@ -88,25 +105,62 @@ fn appearance_card() -> impl IntoElement {
     )
 }
 
+/// The slug a language choice is stored under: `system` follows Windows.
+fn language_slug() -> String {
+    settings()
+        .get()
+        .language
+        .unwrap_or_else(|| "system".to_owned())
+}
+
+fn language_label() -> String {
+    match settings().get().language {
+        Some(tag) => language_name(&tag),
+        None => tr("System"),
+    }
+}
+
 fn language_card() -> impl IntoElement {
     card(
         move || tr("Language"),
         view()
             .flex_row()
-            .gap(px(6.0))
-            .child(segment(
-                || tr("System"),
-                || settings().get().language.is_none(),
-                || settings::change(|settings| settings.language = None),
-            ))
-            .children(available_languages().into_iter().map(|language| {
-                let tag = language.tag;
-                segment(
-                    move || language_name(tag),
-                    move || settings().get().language.as_deref() == Some(tag),
-                    move || settings::change(|settings| settings.language = Some(tag.to_owned())),
+            .items_center()
+            .gap(px(12.0))
+            .child(
+                ui_text(
+                    move || tr("Interface language"),
+                    12.0,
+                    Weight::Body,
+                    |p| p.muted,
                 )
-            })),
+                .w(px(140.0))
+                .flex_shrink_0(),
+            )
+            .child(combo(
+                "language-select",
+                || tr("Language"),
+                language_slug,
+                language_label,
+                || {
+                    let mut items = vec![SelectItem::new("system", tr("System"))];
+                    items.extend(
+                        available_languages()
+                            .into_iter()
+                            .map(|language| SelectItem::new(language.tag, language.name)),
+                    );
+                    items
+                },
+                |picked| {
+                    settings::change(|settings| {
+                        settings.language = if picked == "system" {
+                            None
+                        } else {
+                            Some(picked.to_owned())
+                        }
+                    })
+                },
+            )),
     )
 }
 
@@ -202,6 +256,37 @@ fn about_card() -> impl IntoElement {
     )
 }
 
+fn updates_card() -> impl IntoElement {
+    card(
+        move || tr("Updates"),
+        view()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(button(
+                        move || tr("Check for updates"),
+                        false,
+                        move || !state::update_checking(),
+                        state::check_for_updates,
+                    ))
+                    .child(view().flex_1()),
+            )
+            .child(
+                ui_text(
+                    move || tr("Checks the latest GitHub release of this repository"),
+                    11.0,
+                    Weight::Body,
+                    |p| p.muted,
+                )
+                .number_of_lines(2),
+            ),
+    )
+}
+
 pub fn content() -> impl IntoElement {
     scroll()
         .flex_1()
@@ -227,6 +312,19 @@ pub fn content() -> impl IntoElement {
                 .child(appearance_card())
                 .child(language_card())
                 .child(behavior_card())
-                .child(about_card()),
+                .child(updates_card())
+                .child(about_card())
+                .child(
+                    view()
+                        .items_center()
+                        .py(px(6.0))
+                        .child(ui_text(
+                            move || format!("{} {}", tr("RMechrevo"), state::version()),
+                            11.0,
+                            Weight::Body,
+                            |p| p.muted,
+                        ))
+                        .test_id("app-version"),
+                ),
         )
 }
