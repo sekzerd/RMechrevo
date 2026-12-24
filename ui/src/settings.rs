@@ -26,6 +26,16 @@ pub struct Settings {
     pub custom_pl1: u8,
     pub custom_pl2: u8,
     pub custom_pl4: u8,
+    /// The brightness step the keyboard page starts from (`1..=4`).
+    pub kb_level: u8,
+    /// The colour it applies, packed `0xRRGGBB`.
+    pub kb_colour: u32,
+    /// `solid`, `breathing` or `rainbow`.
+    pub kb_effect: String,
+    /// The carousel speed, `1..=8`.
+    pub kb_speed: u8,
+    /// The software colour preset the display page has applied.
+    pub colour_preset: String,
 }
 
 impl Default for Settings {
@@ -40,6 +50,11 @@ impl Default for Settings {
             custom_pl1: 100,
             custom_pl2: 100,
             custom_pl4: 150,
+            kb_level: 3,
+            kb_colour: 0xFFFFFF,
+            kb_effect: "solid".to_owned(),
+            kb_speed: 3,
+            colour_preset: "Off".to_owned(),
         }
     }
 }
@@ -56,6 +71,21 @@ impl Settings {
             self.start_page = "dashboard".to_owned();
         }
         self.interval = self.interval.clamp(500, 10_000);
+        self.kb_level = self.kb_level.clamp(1, rm_types::KEYBOARD_MAX_LEVEL);
+        self.kb_colour &= 0x00FF_FFFF;
+        if rm_types::KeyboardEffect::from_slug(&self.kb_effect).is_none() {
+            self.kb_effect = rm_types::KeyboardEffect::Solid.slug().to_owned();
+        }
+        self.kb_speed = self.kb_speed.clamp(1, 8);
+        if rm_core::colour::preset(&self.colour_preset).is_none() && self.colour_preset != "Off" {
+            self.colour_preset = "Off".to_owned();
+        }
+    }
+
+    /// The keyboard effect the lighting page applies.
+    pub fn kb_effect(&self) -> rm_types::KeyboardEffect {
+        rm_types::KeyboardEffect::from_slug(&self.kb_effect)
+            .unwrap_or(rm_types::KeyboardEffect::Solid)
     }
 
     pub fn start_page(&self) -> Page {

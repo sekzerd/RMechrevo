@@ -34,6 +34,16 @@ test("the rail opens every page", async () => {
   expect(app.texts()).toContain("Charge limit");
   await app.press("id:rail-display");
   expect(app.texts()).toContain("Refresh rate");
+  // Navigation only: pressing a control on this page would write the EC, and
+  // the suite stays read-only.
+  await app.press("id:rail-lighting");
+  expect(app.texts()).toContain("Keyboard backlight");
+  expect(app.texts()).toContain("Colour");
+  await app.press("id:rail-graphics");
+  expect(app.texts()).toContain("Graphics mode");
+  expect(app.texts()).toContain("Clock offsets");
+  await app.press("id:rail-display");
+  expect(app.texts()).toContain("Colour preset");
   await app.press("id:rail-settings");
   expect(app.texts()).toContain("Appearance");
   await app.press("id:rail-dashboard");

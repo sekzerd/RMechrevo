@@ -5,9 +5,13 @@ use std::rc::Rc;
 use nsh_core::prelude::*;
 
 use crate::i18n::tr;
+use crate::settings::settings;
 use crate::state::{self, display};
 use crate::theme::{Weight, ui, ui_text};
 use crate::ui::{button, card, page_heading, segment, stat_row, stepper};
+
+/// The software colour presets, in the order the original lists them.
+const COLOUR_PRESETS: [&str; 6] = ["Vibrant", "Internet", "Video", "LowBlue", "Cinema", "Photo"];
 
 fn rates_card() -> impl IntoElement {
     card(
@@ -142,6 +146,64 @@ fn info_card() -> impl IntoElement {
     )
 }
 
+fn colour_card() -> impl IntoElement {
+    card(
+        move || tr("Colour preset"),
+        view()
+            .flex_col()
+            .gap(px(12.0))
+            .child(
+                view().flex_row().flex_wrap().gap(px(6.0)).children(
+                    std::iter::once(("Off", tr("Off")))
+                        .chain(COLOUR_PRESETS.into_iter().map(|id| (id, tr(id))))
+                        .map(|(id, label)| {
+                            segment(
+                                move || label.clone(),
+                                move || settings().get().colour_preset == id,
+                                move || {
+                                    if id == "Off" {
+                                        state::reset_colour();
+                                    } else {
+                                        state::apply_colour_preset(id);
+                                    }
+                                },
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+            )
+            .child(
+                ui_text(
+                    move || {
+                        tr("A preset is a gamma ramp plus a colour matrix; the panel's own calibration is not touched")
+                    },
+                    11.0,
+                    Weight::Body,
+                    |p| p.muted,
+                )
+                .number_of_lines(2),
+            ),
+    )
+}
+
+fn profile_card() -> impl IntoElement {
+    card(
+        move || tr("Colour profile"),
+        view()
+            .flex_col()
+            .gap(px(12.0))
+            .child(view().flex_row().flex_wrap().gap(px(6.0)).children(
+                (0..state::colour_profiles().len()).map(|index| {
+                    segment(
+                        move || state::colour_profiles()[index].clone(),
+                        move || state::colour_profile().get() == state::colour_profiles()[index],
+                        move || state::associate_profile(&state::colour_profiles()[index]),
+                    )
+                }),
+            )),
+    )
+}
+
 pub fn content() -> impl IntoElement {
     scroll()
         .flex_1()
@@ -165,6 +227,8 @@ pub fn content() -> impl IntoElement {
                 ))
                 .child(info_card())
                 .child(rates_card())
-                .child(brightness_card()),
+                .child(brightness_card())
+                .child(colour_card())
+                .child(profile_card()),
         )
 }

@@ -20,6 +20,8 @@ pub mod glyph {
     pub const PERFORMANCE: &str = "\u{E9D9}";
     pub const BATTERY: &str = "\u{E851}";
     pub const DISPLAY: &str = "\u{E7F4}";
+    pub const KEYBOARD: &str = "\u{E765}";
+    pub const GRAPHICS: &str = "\u{E950}";
     pub const SETTINGS: &str = "\u{E713}";
     pub const CPU: &str = "\u{E950}";
     pub const MEMORY: &str = "\u{E964}";

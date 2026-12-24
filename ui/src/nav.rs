@@ -9,6 +9,8 @@ pub enum Page {
     Performance,
     Battery,
     Display,
+    Lighting,
+    Graphics,
     Settings,
 }
 
@@ -19,6 +21,8 @@ impl Page {
             "performance" => Page::Performance,
             "battery" => Page::Battery,
             "display" => Page::Display,
+            "lighting" => Page::Lighting,
+            "graphics" => Page::Graphics,
             "settings" => Page::Settings,
             _ => return None,
         })

@@ -41,6 +41,13 @@ pub fn temperature(value: Option<f32>) -> String {
         .unwrap_or_else(|| "—".to_owned())
 }
 
+/// The duty cycle the EC is driving a fan with, in percent.
+pub fn duty(value: Option<u32>) -> String {
+    value
+        .map(|value| format!("{value} %"))
+        .unwrap_or_else(|| "—".to_owned())
+}
+
 pub fn rpm(value: Option<u32>) -> String {
     value
         .map(|value| format!("{} RPM", number(value)))

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use nsh_core::prelude::*;
 use rm_types::PerfMode;
 
-use crate::format::{bytes, clock, rpm, temperature, watts};
+use crate::format::{bytes, clock, duty, rpm, temperature, watts};
 use crate::i18n::tr;
 use crate::state::{self, display, mode, sample};
 use crate::theme::{Weight, ui_text};
@@ -147,14 +147,23 @@ fn fans_card() -> impl IntoElement {
         view()
             .flex_col()
             .gap(px(12.0))
-            .child(fan_row("CPU", move || sample().get().fans.cpu))
-            .child(fan_row("GPU", move || sample().get().fans.gpu)),
+            .child(fan_row(
+                "CPU",
+                move || sample().get().fans.cpu,
+                move || sample().get().fans.cpu_duty,
+            ))
+            .child(fan_row(
+                "GPU",
+                move || sample().get().fans.gpu,
+                move || sample().get().fans.gpu_duty,
+            )),
     )
 }
 
 fn fan_row(
     label: &'static str,
     value: impl Fn() -> Option<u32> + Copy + 'static,
+    duty_value: impl Fn() -> Option<u32> + Copy + 'static,
 ) -> impl IntoElement {
     view()
         .gap(px(6.0))
@@ -162,8 +171,15 @@ fn fan_row(
             view()
                 .flex_row()
                 .items_center()
+                .gap(px(6.0))
                 .child(ui_text(move || tr(label), 12.0, Weight::Body, |p| p.muted))
                 .child(view().flex_1())
+                .child(ui_text(
+                    move || duty(duty_value()),
+                    11.0,
+                    Weight::Body,
+                    |p| p.muted,
+                ))
                 .child(ui_text(
                     move || rpm(value()),
                     13.0,

@@ -10,11 +10,13 @@ use crate::theme::{Ellipsis, MotionStyle, Weight, ui, ui_text};
 use crate::ui::{glyph, hint, icon, toast_bubble};
 
 /// The rail's items in order with their label keys.
-const NAV_ITEMS: [(&str, &str, &str); 5] = [
+const NAV_ITEMS: [(&str, &str, &str); 7] = [
     ("dashboard", glyph::DASHBOARD, "Dashboard"),
     ("performance", glyph::PERFORMANCE, "Performance"),
     ("battery", glyph::BATTERY, "Battery"),
     ("display", glyph::DISPLAY, "Display"),
+    ("lighting", glyph::KEYBOARD, "Lighting"),
+    ("graphics", glyph::GRAPHICS, "Graphics"),
     ("settings", glyph::SETTINGS, "Settings"),
 ];
 

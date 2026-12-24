@@ -142,10 +142,9 @@ fn cooling_card() -> impl IntoElement {
                         .ellipsis(),
                     ),
             )
-            .child(toggle(
-                move || state::cooling(),
-                move || state::set_strong_cooling(!state::cooling()),
-            )),
+            .child(toggle(state::cooling, move || {
+                state::set_strong_cooling(!state::cooling())
+            })),
     )
 }
 
