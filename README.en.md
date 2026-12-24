@@ -1,6 +1,6 @@
 # RMechrevo
 
-A Rust rewrite of the MECHREVO (Tongfang) laptop control console, built on
+A Rust MECHREVO (Tongfang) laptop control console, built on
 [Native Shell (nsh)](https://nsh.dev): the window and layout are Rust.
 
 ## Layout
