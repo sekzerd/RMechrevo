@@ -1,0 +1,111 @@
+//! The persisted settings: appearance, accent, language, animations, the
+//! sampling interval and the custom tier's power limits.
+
+use nsh_core::prelude::*;
+use nsh_core::storage::Storage;
+use serde::{Deserialize, Serialize};
+
+use crate::i18n;
+use crate::nav::Page;
+use crate::theme;
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// `system`, `light` or `dark`.
+    pub appearance: String,
+    /// The accent's slug (`teal`, `blue`, …).
+    pub theme_color: String,
+    /// A language tag, or `None` to follow Windows.
+    pub language: Option<String>,
+    pub animations: bool,
+    pub start_page: String,
+    /// Milliseconds between dashboard samples.
+    pub interval: u64,
+    /// The power limits the Custom tier writes.
+    pub custom_pl1: u8,
+    pub custom_pl2: u8,
+    pub custom_pl4: u8,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            appearance: "system".to_owned(),
+            theme_color: "teal".to_owned(),
+            language: None,
+            animations: true,
+            start_page: "dashboard".to_owned(),
+            interval: 1000,
+            custom_pl1: 100,
+            custom_pl2: 100,
+            custom_pl4: 150,
+        }
+    }
+}
+
+impl Settings {
+    fn sanitize(&mut self) {
+        if !matches!(self.appearance.as_str(), "system" | "light" | "dark") {
+            self.appearance = "system".to_owned();
+        }
+        if theme::is_theme_color(&self.theme_color).is_none() {
+            self.theme_color = "teal".to_owned();
+        }
+        if Page::from_id(&self.start_page).is_none() {
+            self.start_page = "dashboard".to_owned();
+        }
+        self.interval = self.interval.clamp(500, 10_000);
+    }
+
+    pub fn start_page(&self) -> Page {
+        Page::from_id(&self.start_page).unwrap_or(Page::Dashboard)
+    }
+
+    pub fn theme_color(&self) -> theme::ThemeColor {
+        theme::is_theme_color(&self.theme_color).unwrap_or_default()
+    }
+
+    pub fn load() -> Settings {
+        let mut settings = Storage::get_item("settings")
+            .and_then(|raw| serde_json::from_str::<Settings>(&raw).ok())
+            .unwrap_or_default();
+        settings.sanitize();
+        settings
+    }
+
+    pub fn save(&self) {
+        if let Ok(json) = serde_json::to_string(self) {
+            let _ = Storage::set_item("settings", json);
+        }
+    }
+}
+
+pub fn settings() -> Signal<Settings> {
+    global::<Settings>()
+}
+
+/// Applies `settings` to the whole interface and persists them.
+pub fn update(next: Settings) {
+    settings().set(next.clone());
+    apply(&next);
+    next.save();
+}
+
+pub fn change(f: impl FnOnce(&mut Settings)) {
+    let mut next = settings().get();
+    f(&mut next);
+    update(next);
+}
+
+/// Applies every setting to the live app.
+pub fn apply(settings: &Settings) {
+    nsh_core::prelude::set_color_scheme(match settings.appearance.as_str() {
+        "dark" => Appearance::Dark,
+        "light" => Appearance::Light,
+        _ => Appearance::System,
+    });
+    theme::set_theme_color(settings.theme_color());
+    theme::set_animations(settings.animations);
+    i18n::apply_locale(settings.language.as_deref());
+}

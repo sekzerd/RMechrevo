@@ -1,0 +1,390 @@
+//! The dashboard: the current tier, live CPU/GPU load, both fans, memory,
+//! the battery, the power limits and the panel, at a glance.
+
+use std::rc::Rc;
+
+use nsh_core::prelude::*;
+use rm_types::PerfMode;
+
+use crate::format::{bytes, clock, rpm, temperature, watts};
+use crate::i18n::tr;
+use crate::state::{self, display, mode, sample};
+use crate::theme::{Weight, ui_text};
+use crate::ui::{bar, card, card_with, gauge, page_heading, segment};
+
+/// The four tier buttons.
+fn segments() -> impl IntoElement {
+    view().flex_row().gap(px(6.0)).children(
+        [
+            ("Turbo", PerfMode::Turbo),
+            ("Balanced", PerfMode::Balanced),
+            ("Silent", PerfMode::Silent),
+            ("Custom", PerfMode::Custom),
+        ]
+        .into_iter()
+        .map(|(label, target)| {
+            segment(
+                move || tr(label),
+                move || mode().get() == target,
+                move || state::switch_mode(target),
+            )
+        }),
+    )
+}
+
+fn limits_summary() -> String {
+    let limits = sample().get().limits.clone();
+    match (limits.pl1, limits.pl2) {
+        (Some(pl1), Some(pl2)) => format!("PL1 {pl1} W · PL2 {pl2} W"),
+        _ => tr("Power limits unavailable"),
+    }
+}
+
+fn mode_card() -> impl IntoElement {
+    card_with(
+        move || tr("Performance mode"),
+        Some(Rc::new(limits_summary)),
+        view().flex_col().gap(px(12.0)).child(segments()),
+    )
+}
+
+fn cpu_card() -> impl IntoElement {
+    card(
+        move || tr("Processor"),
+        view()
+            .flex_col()
+            .gap(px(10.0))
+            .child(ui_text(
+                move || sample().get().cpu_name.clone(),
+                12.0,
+                Weight::Body,
+                |p| p.muted,
+            ))
+            .child(gauge(
+                move || sample().get().cpu_load,
+                move || {
+                    let sample = sample().get();
+                    format!(
+                        "{} · {}",
+                        temperature(sample.cpu_temp),
+                        clock(sample.cpu_mhz)
+                    )
+                },
+                |p| p.accent,
+            ))
+            .child(
+                view()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(crate::ui::stat_row(
+                        move || tr("Cores"),
+                        move || sample().get().cpu_cores.to_string(),
+                        false,
+                    ))
+                    .child(crate::ui::stat_row(
+                        move || tr("Temperature"),
+                        move || temperature(sample().get().cpu_temp),
+                        true,
+                    ))
+                    .child(crate::ui::stat_row(
+                        move || tr("Speed"),
+                        move || clock(sample().get().cpu_mhz),
+                        true,
+                    )),
+            ),
+    )
+}
+
+fn gpu_card() -> impl IntoElement {
+    card(
+        move || tr("Graphics"),
+        view()
+            .flex_col()
+            .gap(px(10.0))
+            .child(ui_text(
+                move || sample().get().gpu_name.clone(),
+                12.0,
+                Weight::Body,
+                |p| p.muted,
+            ))
+            .child(gauge(
+                move || sample().get().gpu_load.unwrap_or(0.0),
+                move || temperature(sample().get().gpu_temp),
+                |p| p.success,
+            ))
+            .child(
+                view()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(crate::ui::stat_row(
+                        move || tr("Power"),
+                        move || watts(sample().get().gpu_power),
+                        true,
+                    ))
+                    .child(crate::ui::stat_row(
+                        move || tr("Core clock"),
+                        move || clock(sample().get().gpu_clock.unwrap_or(0)),
+                        false,
+                    ))
+                    .child(crate::ui::stat_row(
+                        move || tr("Memory load"),
+                        move || {
+                            sample()
+                                .get()
+                                .gpu_mem_load
+                                .map(|value| format!("{value:.0} %"))
+                                .unwrap_or_else(|| "—".to_owned())
+                        },
+                        false,
+                    )),
+            ),
+    )
+}
+
+fn fans_card() -> impl IntoElement {
+    card(
+        move || tr("Fans"),
+        view()
+            .flex_col()
+            .gap(px(12.0))
+            .child(fan_row("CPU", move || sample().get().fans.cpu))
+            .child(fan_row("GPU", move || sample().get().fans.gpu)),
+    )
+}
+
+fn fan_row(
+    label: &'static str,
+    value: impl Fn() -> Option<u32> + Copy + 'static,
+) -> impl IntoElement {
+    view()
+        .gap(px(6.0))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .child(ui_text(move || tr(label), 12.0, Weight::Body, |p| p.muted))
+                .child(view().flex_1())
+                .child(ui_text(
+                    move || rpm(value()),
+                    13.0,
+                    Weight::Fixed(600),
+                    |p| p.text,
+                )),
+        )
+        .child(bar(
+            move || value().unwrap_or(0) as f32 / 6000.0,
+            6.0,
+            |p| p.accent,
+        ))
+}
+
+fn memory_card() -> impl IntoElement {
+    card(
+        move || tr("Memory"),
+        view()
+            .flex_col()
+            .gap(px(10.0))
+            .child(ui_text(
+                move || {
+                    let sample = sample().get();
+                    format!("{} / {}", bytes(sample.mem_used), bytes(sample.mem_total))
+                },
+                18.0,
+                Weight::Fixed(650),
+                |p| p.text,
+            ))
+            .child(bar(
+                move || {
+                    let sample = sample().get();
+                    if sample.mem_total > 0 {
+                        sample.mem_used as f32 / sample.mem_total as f32
+                    } else {
+                        0.0
+                    }
+                },
+                6.0,
+                |p| p.accent,
+            )),
+    )
+}
+
+fn battery_card() -> impl IntoElement {
+    card(
+        move || tr("Battery"),
+        view()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(ui_text(
+                        move || {
+                            sample()
+                                .get()
+                                .battery
+                                .percent
+                                .map(|value| format!("{value} %"))
+                                .unwrap_or_else(|| "—".to_owned())
+                        },
+                        18.0,
+                        Weight::Fixed(650),
+                        |p| p.text,
+                    ))
+                    .child(view().flex_1())
+                    .child(crate::ui::pill(
+                        move || {
+                            if sample().get().battery.ac_online {
+                                tr("Plugged in")
+                            } else {
+                                tr("On battery")
+                            }
+                        },
+                        true,
+                    )),
+            )
+            .child(bar(
+                move || sample().get().battery.percent.unwrap_or(0) as f32 / 100.0,
+                6.0,
+                |p| p.success,
+            ))
+            .child(crate::ui::stat_row(
+                move || tr("Charge limit"),
+                move || {
+                    sample()
+                        .get()
+                        .battery
+                        .limit
+                        .map(|limit| {
+                            if limit >= 100 {
+                                tr("No limit")
+                            } else {
+                                format!("{limit} %")
+                            }
+                        })
+                        .unwrap_or_else(|| "—".to_owned())
+                },
+                true,
+            )),
+    )
+}
+
+fn power_card() -> impl IntoElement {
+    card(
+        move || tr("Power limits"),
+        view()
+            .flex_col()
+            .gap(px(6.0))
+            .child(crate::ui::stat_row(
+                move || tr("PL1 (sustained)"),
+                move || {
+                    sample()
+                        .get()
+                        .limits
+                        .pl1
+                        .map(|value| format!("{value} W"))
+                        .unwrap_or_else(|| "—".to_owned())
+                },
+                true,
+            ))
+            .child(crate::ui::stat_row(
+                move || tr("PL2 (boost)"),
+                move || {
+                    sample()
+                        .get()
+                        .limits
+                        .pl2
+                        .map(|value| format!("{value} W"))
+                        .unwrap_or_else(|| "—".to_owned())
+                },
+                true,
+            ))
+            .child(crate::ui::stat_row(
+                move || tr("PL4 (instant)"),
+                move || {
+                    sample()
+                        .get()
+                        .limits
+                        .pl4
+                        .map(|value| format!("{value} W"))
+                        .unwrap_or_else(|| "—".to_owned())
+                },
+                true,
+            )),
+    )
+}
+
+fn display_card() -> impl IntoElement {
+    card(
+        move || tr("Display"),
+        view()
+            .flex_col()
+            .gap(px(6.0))
+            .child(crate::ui::stat_row(
+                move || tr("Resolution"),
+                move || {
+                    let display = display().get();
+                    format!("{} × {}", display.width, display.height)
+                },
+                true,
+            ))
+            .child(crate::ui::stat_row(
+                move || tr("Refresh rate"),
+                move || format!("{} Hz", display().get().rate),
+                true,
+            ))
+            .child(crate::ui::stat_row(
+                move || tr("Brightness"),
+                move || {
+                    display()
+                        .get()
+                        .brightness
+                        .map(|value| format!("{value} %"))
+                        .unwrap_or_else(|| "—".to_owned())
+                },
+                false,
+            )),
+    )
+}
+
+pub fn content() -> impl IntoElement {
+    scroll()
+        .flex_1()
+        .min_h(px(0.0))
+        .test_id("dashboard-scroll")
+        .child(
+            view()
+                .flex_col()
+                .p(px(24.0))
+                .gap(px(14.0))
+                .child(page_heading(
+                    move || tr("Dashboard"),
+                    Some(Rc::new(move || state::machine().model)),
+                    Vec::new(),
+                ))
+                .child(
+                    view()
+                        .flex_row()
+                        .gap(px(14.0))
+                        .child(view().flex_grow(1.6).child(mode_card()))
+                        .child(view().flex_grow(1.0).child(cpu_card()))
+                        .child(view().flex_grow(1.0).child(gpu_card())),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .gap(px(14.0))
+                        .child(view().flex_grow(1.0).child(fans_card()))
+                        .child(view().flex_grow(1.0).child(memory_card()))
+                        .child(view().flex_grow(1.0).child(battery_card())),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .gap(px(14.0))
+                        .child(view().flex_grow(1.0).child(power_card()))
+                        .child(view().flex_grow(1.0).child(display_card())),
+                ),
+        )
+}

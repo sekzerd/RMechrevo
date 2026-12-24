@@ -1,0 +1,8 @@
+[package]
+name = "rm-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Data models shared by the RMechrevo UI and its Windows backend"
+
+[dependencies]

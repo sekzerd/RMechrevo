@@ -1,0 +1,8 @@
+# Build output
+target/
+# nsh's generated types, rust runner and package output
+.nsh/
+ui/.nsh/
+ui/build/
+# Local scratch
+*.log
