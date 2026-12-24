@@ -7,11 +7,15 @@
 //! never guesses a register.
 
 pub mod battery;
+pub mod colour;
 pub mod display;
 pub mod ec;
 pub mod fans;
+pub mod gpu_mux;
+pub mod keyboard;
 pub mod limits;
 pub mod machine;
+pub mod nvapi_oc;
 pub mod perf;
 pub mod telemetry;
 

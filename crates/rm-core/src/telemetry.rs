@@ -208,6 +208,8 @@ pub fn sample() -> Telemetry {
         fans: super::fans::read(),
         battery: super::battery::read(),
         limits: super::limits::read(),
+        keyboard: super::keyboard::state(),
+        graphics: super::gpu_mux::state(),
     }
 }
 

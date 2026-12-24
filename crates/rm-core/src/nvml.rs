@@ -72,7 +72,10 @@ fn symbol(library: windows::Win32::Foundation::HMODULE, name: &str) -> Option<*c
 
 /// Reinterprets an exported symbol as one of the call signatures above.
 unsafe fn cast<T: Copy>(pointer: *const c_void) -> T {
-    debug_assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*const c_void>());
+    debug_assert_eq!(
+        std::mem::size_of::<T>(),
+        std::mem::size_of::<*const c_void>()
+    );
     unsafe { std::mem::transmute_copy(&pointer) }
 }
 

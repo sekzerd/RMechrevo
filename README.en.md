@@ -19,9 +19,13 @@ RMechrevo/
 │     ├─ perf.rs            performance tiers (mode / trigger / clamp / turbo)
 │     ├─ limits.rs          PL1 / PL2 / PL4
 │     ├─ battery.rs         charge ceiling (gate 0x7C3, ceiling 0x7B9, floor 0x7D0)
-│     ├─ fans.rs            both tachometers
+│     ├─ fans.rs            both tachometers and their duty cycle (0x75B/0x75C)
+│     ├─ keyboard.rs        backlight (0x78C switch/step, 0x769..76B RGB, 0x767 latch) + software carousel
+│     ├─ gpu_mux.rs         graphics route (UEFI variable offset 98) + internal panel adapter
+│     ├─ nvapi_oc.rs        NVIDIA clock offsets through NVAPI P-States 20
+│     ├─ colour.rs          gamma ramp + 5x5 colour matrix + ICC association
 │     ├─ display.rs         refresh rate + panel brightness
-│     ├─ machine.rs         identity, elevation
+│     ├─ machine.rs         identity, elevation, CPU vendor, panel adapter
 │     ├─ nvml.rs            GPU telemetry through nvml.dll
 │     └─ telemetry.rs       CPU load/clock/temperature (PDH), memory, one sample
 └─ ui/                     the nsh app (pure Rust root)
@@ -55,15 +59,25 @@ the trigger's shortcut bits, strong cooling in the clamp) are preserved.
 
 ## Implemented / not yet
 
-Implemented (v1): dashboard (tier, CPU/GPU load, temperature, power, fans,
-memory, battery, power limits, panel), tier switching, custom PL1/PL2/PL4 with
-read-back verification, strong cooling, charge ceiling with automatic gate
-restore, refresh-rate switching, panel brightness, appearance/accent/language/
-animation/interval settings, bilingual UI through `locales/`.
+Implemented (v1): dashboard (tier, CPU/GPU load, temperature, power, fans with
+duty, memory, battery, power limits, panel), tier switching, custom PL1/PL2/PL4
+with read-back verification, strong cooling, charge ceiling with automatic gate
+restore, refresh-rate switching, panel brightness, keyboard backlight (switch,
+four steps, one colour, breathing and rainbow through the single-zone EC
+channel, plus a software carousel at eight speeds), graphics page (integrated
+only / hybrid / discrete direct through the UEFI variable with a backup and
+read-back, NVIDIA core and memory clock offsets with driver range checks),
+screen colour (six software presets as gamma ramp plus colour matrix, ICC
+profile association with read-back), appearance/accent/language/animation/
+interval settings, bilingual UI through `locales/`.
 
-Not yet: keyboard/keybar/logo lighting, fan-curve editor, liquid cooling, GPU
-mux switching, colour calibration, hotkeys, tray, overlays, auto-start,
-self-update, community curves.
+Not yet: per-key HID RGB (this machine has no `VID_048D` lighting device),
+keybar/logo lighting; a fan-curve editor — this machine's EC window holds no
+curve table and no duty write port (`0xB20`/`0xC83C` read back `0xFF`), see
+`AGENTS.md` for the probe data; the vendor app uses its GCU service here. Also
+liquid cooling, the vendor's own hardware colour calibration (GCU), battery
+care policies, hotkeys, tray, overlays, auto-start, self-update, community
+curves.
 
 ## Build and run
 

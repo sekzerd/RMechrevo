@@ -9,5 +9,7 @@ mod model;
 
 pub use error::{Failure, Result};
 pub use model::{
-    BatteryState, DisplayState, Fans, Machine, PerfMode, PowerLimits, Telemetry, mode_from_visual,
+    BatteryState, ClockOffset, ColourPreset, DisplayState, Fans, GpuRoute, GpuState,
+    KEYBOARD_MAX_CHANNEL, KEYBOARD_MAX_LEVEL, KeyboardEffect, KeyboardState, Machine, Overclock,
+    PerfMode, PowerLimits, Telemetry, mode_from_visual,
 };

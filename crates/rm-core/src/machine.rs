@@ -45,6 +45,53 @@ pub fn cpu_name() -> String {
     read_value(&cpu, "ProcessorNameString")
 }
 
+/// Whether this CPU is AMD's. The graphics-route byte in the firmware is
+/// encoded differently per vendor, so everything that touches it asks first.
+pub fn cpu_is_amd() -> bool {
+    let Ok(cpu) = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+    else {
+        return false;
+    };
+    read_value(&cpu, "VendorIdentifier")
+        .to_ascii_lowercase()
+        .contains("amd")
+}
+
+fn utf16(buffer: &[u16]) -> String {
+    let end = buffer
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..end])
+}
+
+/// Whether the NVIDIA adapter is the one driving the internal panel
+/// (`\\.\DISPLAY1`). `None` when Windows does not describe that display.
+pub fn adapter_is_nvidia() -> Option<bool> {
+    use windows::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW};
+    let size = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+    let mut index = 0u32;
+    loop {
+        let mut device = DISPLAY_DEVICEW {
+            cb: size,
+            ..Default::default()
+        };
+        let found = unsafe { EnumDisplayDevicesW(None, index, &mut device, 0) };
+        if !found.as_bool() {
+            return None;
+        }
+        index += 1;
+        if utf16(&device.DeviceName) == r"\\.\DISPLAY1" {
+            return Some(
+                utf16(&device.DeviceString)
+                    .to_ascii_lowercase()
+                    .contains("nvidia"),
+            );
+        }
+    }
+}
+
 /// Whether this process holds an elevated token. The ACPI thermal zone (the
 /// CPU temperature source) is only readable elevated.
 pub fn is_elevated() -> bool {
