@@ -415,6 +415,360 @@ pub fn check_for_updates() {
     });
 }
 
+/* ------------------------------------------------------------------ zoom */
+
+/// The zoom the interface is drawn at (`system` is 1.0: nsh already applies
+/// the display DPI).
+pub fn zoom_factor() -> f32 {
+    settings().get().zoom_factor()
+}
+
+/// Windows' own scale in percent, as the window reports it (150 on a 150 %
+/// display), for the "System" label.
+pub fn system_scale_percent() -> u32 {
+    nsh_core::element::desktop::window_state()
+        .map(|state| (state.scale_factor * 100.0).round() as u32)
+        .unwrap_or(100)
+}
+
+#[derive(Clone, Copy, PartialEq, Default)]
+struct Viewport(f32, f32);
+
+/// The size of the area the zoom stage is drawn in; recorded from layout.
+pub fn set_viewport(width: f32, height: f32) {
+    let current = global::<Viewport>().get();
+    if (current.0 - width).abs() > 0.1 || (current.1 - height).abs() > 0.1 {
+        global::<Viewport>().set(Viewport(width, height));
+    }
+}
+
+/// The stage's size in points: the viewport divided by the zoom, so children
+/// lay out at the logical size and are scaled back up. Before the first
+/// layout the window's own size stands in.
+pub fn stage_size() -> (f32, f32) {
+    let viewport = global::<Viewport>().get();
+    let (width, height) = if viewport.0 > 0.0 && viewport.1 > 0.0 {
+        (viewport.0, viewport.1)
+    } else {
+        let window = nsh_core::prelude::window();
+        (window.width.0, window.height.0)
+    };
+    let zoom = zoom_factor().max(0.1);
+    (width / zoom, height / zoom)
+}
+
+/* ------------------------------------------------------------- dropdowns */
+
+/// The drop-downs the settings page has; their options and labels live here
+/// so the in-stage list can be drawn from the global open state.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ComboKind {
+    Appearance,
+    Language,
+    CloseAction,
+    Zoom,
+}
+
+impl ComboKind {
+    pub fn id(self) -> &'static str {
+        match self {
+            ComboKind::Appearance => "appearance-select",
+            ComboKind::Language => "language-select",
+            ComboKind::CloseAction => "close-select",
+            ComboKind::Zoom => "zoom-select",
+        }
+    }
+}
+
+/// The open drop-down: which one, where its trigger is (in stage points) and
+/// how wide its list is.
+#[derive(Clone, Copy, PartialEq, Default)]
+struct OpenCombo {
+    kind: Option<ComboKind>,
+    x: f32,
+    top: f32,
+    bottom: f32,
+    width: f32,
+}
+
+pub fn open_combo() -> Option<(ComboKind, f32, f32, f32, f32)> {
+    let open = global::<OpenCombo>().get();
+    open.kind
+        .map(|kind| (kind, open.x, open.top, open.bottom, open.width))
+}
+
+/// Opens `kind`'s list at the trigger's measured frame (stage coordinates).
+pub fn show_combo(kind: ComboKind, x: f32, top: f32, bottom: f32, width: f32) {
+    global::<OpenCombo>().set(OpenCombo {
+        kind: Some(kind),
+        x,
+        top,
+        bottom,
+        width,
+    });
+}
+
+pub fn close_combo() {
+    if global::<OpenCombo>().get().kind.is_some() {
+        global::<OpenCombo>().set(OpenCombo::default());
+    }
+}
+
+/// The options of a drop-down as `(value, label)`.
+pub fn combo_options(kind: ComboKind) -> Vec<(String, String)> {
+    match kind {
+        ComboKind::Appearance => vec![
+            ("system".to_owned(), tr("System")),
+            ("light".to_owned(), tr("Light")),
+            ("dark".to_owned(), tr("Dark")),
+        ],
+        ComboKind::Language => {
+            let mut options = vec![("system".to_owned(), tr("System"))];
+            options.extend(
+                crate::i18n::available_languages()
+                    .into_iter()
+                    .map(|language| (language.tag.to_owned(), language.name.to_owned())),
+            );
+            options
+        }
+        ComboKind::CloseAction => vec![
+            ("ask".to_owned(), tr("Ask once")),
+            ("minimize".to_owned(), tr("Minimize to tray")),
+            ("quit".to_owned(), tr("Quit")),
+        ],
+        ComboKind::Zoom => {
+            let mut options = vec![(
+                "system".to_owned(),
+                format!("{} ({} %)", tr("System"), system_scale_percent()),
+            )];
+            options.extend(
+                ["50", "75", "100", "150", "175", "200"]
+                    .into_iter()
+                    .map(|percent| (percent.to_owned(), format!("{percent} %"))),
+            );
+            options
+        }
+    }
+}
+
+/// The value a drop-down holds now.
+pub fn combo_value(kind: ComboKind) -> String {
+    let settings = settings().get();
+    match kind {
+        ComboKind::Appearance => settings.appearance,
+        ComboKind::Language => settings.language.unwrap_or_else(|| "system".to_owned()),
+        ComboKind::CloseAction => settings.close_action,
+        ComboKind::Zoom => settings.zoom,
+    }
+}
+
+/// The label the trigger shows for the current value.
+pub fn combo_label(kind: ComboKind) -> String {
+    let value = combo_value(kind);
+    combo_options(kind)
+        .into_iter()
+        .find(|(option, _)| *option == value)
+        .map(|(_, label)| label)
+        .unwrap_or_else(|| {
+            if kind == ComboKind::Language {
+                crate::i18n::language_name(&value)
+            } else {
+                value
+            }
+        })
+}
+
+/// Applies a choice: stores it and does whatever the setting does.
+pub fn combo_pick(kind: ComboKind, value: &str) {
+    close_combo();
+    match kind {
+        ComboKind::Appearance => {
+            settings::change(|settings| settings.appearance = value.to_owned())
+        }
+        ComboKind::Language => settings::change(|settings| {
+            settings.language = if value == "system" {
+                None
+            } else {
+                Some(value.to_owned())
+            }
+        }),
+        ComboKind::CloseAction => {
+            settings::change(|settings| settings.close_action = value.to_owned())
+        }
+        ComboKind::Zoom => settings::change(|settings| settings.zoom = value.to_owned()),
+    }
+}
+
+/* ------------------------------------------------------------- the shell */
+
+/// The close button: the first time the user presses it the question is
+/// asked; the answer is remembered in the settings.
+#[derive(Clone, Copy, PartialEq, Default)]
+struct CloseAsking(bool);
+
+pub fn close_asking() -> bool {
+    global::<CloseAsking>().get().0
+}
+
+/// Runs when the window's close button is pressed.
+pub fn request_close() {
+    match settings().get().close_action.as_str() {
+        "minimize" => minimize_to_tray(),
+        "quit" => quit_app(),
+        _ => global::<CloseAsking>().set(CloseAsking(true)),
+    }
+}
+
+pub fn dismiss_close_question() {
+    global::<CloseAsking>().set(CloseAsking(false));
+}
+
+/// Answers the close question: remembers the choice and does it now.
+pub fn answer_close(minimize: bool) {
+    let action = if minimize { "minimize" } else { "quit" };
+    settings::change(|settings| settings.close_action = action.to_owned());
+    global::<CloseAsking>().set(CloseAsking(false));
+    if minimize {
+        minimize_to_tray();
+    } else {
+        quit_app();
+    }
+}
+
+// The app window's handle, taken while rendering inside it: outside a render
+// there is no window in scope, and `main_window()` is the invisible host,
+// whose requests do nothing. The handle is single-threaded (the engine
+// thread), so it lives in a thread local.
+thread_local! {
+    static WINDOW: std::cell::RefCell<Option<nsh_core::element::desktop::WindowRef>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+pub fn remember_window(window: nsh_core::element::desktop::WindowRef) {
+    WINDOW.with(|slot| *slot.borrow_mut() = Some(window));
+}
+
+fn window() -> Option<nsh_core::element::desktop::WindowRef> {
+    WINDOW.with(|slot| slot.borrow().clone())
+}
+
+/// Hides the window and leaves the tray icon to bring it back.
+pub fn minimize_to_tray() {
+    if let Some(window) = window() {
+        window.hide();
+    }
+    show_tray();
+}
+
+pub fn restore_window() {
+    if let Some(window) = window() {
+        window.show();
+        window.focus();
+    }
+}
+
+pub fn quit_app() {
+    nsh_core::element::desktop::quit();
+}
+
+/// Puts the app's icon in the tray: a click brings the window back, the menu
+/// offers the same and a way out.
+pub fn show_tray() {
+    use nsh_core::element::desktop::{MenuItem, TrayClickEvent, set_tray, tray};
+
+    set_tray(Some(
+        tray()
+            .tooltip("RMechrevo")
+            .menu([
+                MenuItem::new(tr("Show RMechrevo")).on_select(restore_window),
+                MenuItem::separator(),
+                MenuItem::new(tr("Quit")).on_select(quit_app),
+            ])
+            .on_click(|_: &TrayClickEvent| restore_window()),
+    ));
+}
+
+/* ---------------------------------------------------------- launch at login */
+
+#[derive(Clone, Copy, PartialEq, Default)]
+struct LoginItem(bool);
+
+/// Whether the system starts the app at login, as the system reports it.
+pub fn login_item() -> bool {
+    global::<LoginItem>().get().0
+}
+
+/// Reads the system's own setting; the app never writes it at start.
+pub fn refresh_login_item() {
+    spawn(async move {
+        let enabled = nsh_core::element::desktop::launch_at_login().await;
+        global::<LoginItem>().set(LoginItem(enabled));
+    });
+}
+
+/// Turns launching at login on or off in the system, then reads it back.
+pub fn set_login_item(enabled: bool) {
+    settings::change(|settings| settings.launch_at_login = enabled);
+    spawn(async move {
+        match nsh_core::element::desktop::set_launch_at_login(enabled).await {
+            Ok(()) => {
+                let now = nsh_core::element::desktop::launch_at_login().await;
+                global::<LoginItem>().set(LoginItem(now));
+                if now == enabled {
+                    toast(
+                        tr(if enabled {
+                            "Launch at login turned on"
+                        } else {
+                            "Launch at login turned off"
+                        }),
+                        false,
+                    );
+                } else {
+                    toast(tr("The system kept the login item off"), true);
+                }
+            }
+            Err(nsh_core::desktop::LaunchAtLoginError::Unavailable) => {
+                settings::change(|settings| settings.launch_at_login = !enabled);
+                toast(tr("Launch at login only works in the installed app"), true);
+            }
+            Err(error) => {
+                settings::change(|settings| settings.launch_at_login = !enabled);
+                toast(
+                    tr_args(
+                        "Changing the login item failed: %{0}",
+                        &[format!("{error}")],
+                    ),
+                    true,
+                );
+            }
+        }
+    });
+}
+
+/* ------------------------------------------------------------- animation */
+
+#[derive(Clone, Copy, PartialEq, Default)]
+struct Phase(f32);
+
+/// A 0..1 phase that keeps moving while animations are on; gradients read it
+/// to slide their stops.
+pub fn phase() -> f32 {
+    global::<Phase>().get().0
+}
+
+pub fn start_phase_loop() {
+    spawn(async move {
+        loop {
+            timer(Duration::from_millis(250)).await;
+            if !crate::theme::animations_enabled() {
+                continue;
+            }
+            let next = (phase() + 0.04) % 1.0;
+            global::<Phase>().set(Phase(next));
+        }
+    });
+}
+
 /* ------------------------------------------------------------------- hud */
 
 /// Whether the HUD panel is showing over the page.
@@ -605,7 +959,10 @@ pub fn start_polling() {
         poll_once();
         refresh_display();
         refresh_colour_profile();
+        refresh_login_item();
+        show_tray();
     });
+    start_phase_loop();
     effect(move || {
         let interval = settings().get().interval.max(500);
         let task = spawn(async move {

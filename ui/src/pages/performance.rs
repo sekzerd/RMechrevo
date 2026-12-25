@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::settings::{self, settings};
 use crate::state::{self, mode, sample};
 use crate::theme::{Ellipsis, Weight, ui_text};
-use crate::ui::{button, card, page_heading, segment, stepper, toggle};
+use crate::ui::{button, card, page_heading, segment, slider_row, toggle};
 
 fn segments() -> impl IntoElement {
     view().flex_row().gap(px(6.0)).children(
@@ -45,32 +45,15 @@ fn limit_row(
     value: impl Fn() -> f32 + Copy + 'static,
     on_change: impl Fn(f32) + Copy + 'static,
 ) -> impl IntoElement {
-    view()
-        .flex_row()
-        .items_center()
-        .gap(px(10.0))
-        .child(
-            ui_text(move || tr(label), 12.0, Weight::Body, |p| p.muted)
-                .w(px(140.0))
-                .flex_shrink_0(),
-        )
-        .child(stepper(value, "W", 5.0, 5.0, 200.0, on_change))
-        .child(view().flex_1())
-        .child(ui_text(
-            move || {
-                let value = value();
-                if value >= 150.0 {
-                    tr("Aggressive")
-                } else if value >= 90.0 {
-                    tr("Standard")
-                } else {
-                    tr("Efficient")
-                }
-            },
-            11.0,
-            Weight::Body,
-            |p| p.muted,
-        ))
+    view().flex_col().gap(px(2.0)).child(slider_row(
+        move || tr(label),
+        value,
+        5.0,
+        200.0,
+        5.0,
+        "W",
+        on_change,
+    ))
 }
 
 fn custom_card() -> impl IntoElement {

@@ -9,7 +9,7 @@ use rm_types::GpuRoute;
 use crate::i18n::tr;
 use crate::state::{self, sample};
 use crate::theme::{Weight, ui_text};
-use crate::ui::{button, card, page_heading, segment, stat_row, stepper};
+use crate::ui::{button, card, page_heading, segment, slider_row, stat_row};
 
 /// The steppers cover the ranges this driver family reports; the apply path
 /// still checks the range the driver itself gives and refuses anything else.
@@ -123,38 +123,24 @@ fn overclock_card() -> impl IntoElement {
         view()
             .flex_col()
             .gap(px(12.0))
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(ui_text(move || tr("Core"), 12.0, Weight::Body, |p| p.muted).w(px(70.0)))
-                    .child(stepper(
-                        || state::draft_core() as f32,
-                        "MHz",
-                        25.0,
-                        CORE_MIN,
-                        CORE_MAX,
-                        |value| state::set_draft_core(value as i32),
-                    )),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(
-                        ui_text(move || tr("Memory"), 12.0, Weight::Body, |p| p.muted).w(px(70.0)),
-                    )
-                    .child(stepper(
-                        || state::draft_memory() as f32,
-                        "MHz",
-                        50.0,
-                        MEMORY_MIN,
-                        MEMORY_MAX,
-                        |value| state::set_draft_memory(value as i32),
-                    )),
-            )
+            .child(slider_row(
+                move || tr("Core offset"),
+                || state::draft_core() as f32,
+                CORE_MIN,
+                CORE_MAX,
+                25.0,
+                "MHz",
+                |value| state::set_draft_core(value as i32),
+            ))
+            .child(slider_row(
+                move || tr("Memory offset"),
+                || state::draft_memory() as f32,
+                MEMORY_MIN,
+                MEMORY_MAX,
+                50.0,
+                "MHz",
+                |value| state::set_draft_memory(value as i32),
+            ))
             .child(
                 view()
                     .flex_row()

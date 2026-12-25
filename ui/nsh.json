@@ -8,10 +8,15 @@
   "capabilities": {
     "windows": true,
     "network": {
-      "hosts": ["api.github.com"]
+      "hosts": [
+        "api.github.com"
+      ]
     },
     "openUrl": {
-      "schemes": ["https"]
-    }
+      "schemes": [
+        "https"
+      ]
+    },
+    "application": true
   }
 }

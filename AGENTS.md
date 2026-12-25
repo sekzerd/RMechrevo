@@ -63,6 +63,27 @@ fmt / clippy / cargo test（硬件测试没有 EC 时会自己跳过）。
 - 设置里的主题、界面语言用 `nsh_base::select` 的 `combo()`（`ui/src/ui.rs`）：值是 slug
   （`system` / `light` / `dark`，语言 `system` / `en` / `zh-CN`），语言 `system` 存 `None`
   跟随系统。下拉样式靠 `render_item` + `popup_style` 自己画，别指望主题 token。
+- 滑块统一用 `ui::slider_row()`（`nsh_base::slider`）：自定义 PL1/PL2/PL4、充电上限、
+  NVIDIA 核心/显存偏移都是它，标签在左、读数在右，宽度自适应。
+- 动效：卡片 hover 时边框/底色渐变过渡（`.motion(220.0)` + `wash`），主按钮和标题左侧
+  竖条用 `bg_linear_*` + `gradient_*`；竖条的亮斑由 `state::phase()` 驱动（250 ms 一帧，
+  设置里关掉动画就停）。别把相位循环调到几十毫秒一帧——`nsh test` 会等不到空闲而变慢。
+- 界面缩放：`settings.zoom` = `system`（默认，1.0，nsh 已跟随 Windows DPI）或 `50`/`75`/`100`/`150`/`175`/`200`。
+  `app.rs` 外层 root `.relative().overflow_hidden()` 用 `.on_layout` 记视口进 `state::set_viewport`，
+  内层 stage 绝对定位、尺寸 = 视口/zoom、`.origin_top_left().scale(zoom)`，所有子项都在 stage 里。
+- 下拉框是自己画的（`ui::combo` + `ui::dropdown_layer`），不能用 `nsh_base::select`——它的 popup 是
+  锚定 overlay，按未变换坐标定位，缩放时必然错位。打开时量 trigger 的 `element_ref().measure()`，
+  把 stage 坐标存进全局，stage 根节点上的 layer 画全屏点击关闭层 + 列表（高度 `行数*33+8`，不够放
+  下面就近放上面）。选项/取值/落库都在 `state::ComboKind` + `combo_options/combo_value/combo_pick`。
+- 关闭行为：`settings.close_action` = `ask`（默认，第一次点 × 弹 `close-dialog` 问一次，
+  回答写回设置）/ `minimize`（隐藏窗口 + 托盘图标）/ `quit`。窗口用
+  `WindowAttributes::close_on_press = Some(false)` + `.on_close_press(...)` 拦截。
+  隐藏/恢复窗口必须用渲染时抓到的 `current_window()`（存在 `state` 的 thread_local 里）——
+  `main_window()` 是隐藏的宿主 ref，`show()`/`focus()` 对它直接 return，什么都不做。
+- 托盘：`state::show_tray()` 在启动时 `set_tray(Some(tray().menu([显示, 退出]).on_click(恢复窗口)))`；
+  `ui/nsh.json` 的 `capabilities.application` 必须为 true（托盘、退出、开机自启都要它）。
+- 开机自启：`launch_at_login()` 只读、`set_launch_at_login(bool)` 只在用户切换时写；`nsh run`
+  里平台返回 `Unavailable`，会 toast「只在安装后的应用里有效」并把设置回滚。
 - 设置页底部有版本号（`app_info().version`，打包前由 workflow 从 tag 写进 `ui/nsh.json`）
   和「检查更新」按钮：`fetch` 查 `api.github.com/repos/sekzerd/RMechrevo/releases/latest`，
   需要 `ui/nsh.json` 的 `capabilities.network.hosts` 与 `openUrl.schemes`；有新版就

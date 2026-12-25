@@ -4,21 +4,11 @@ use std::rc::Rc;
 
 use nsh_core::prelude::*;
 
-use nsh_base::SelectItem;
-
-use crate::i18n::{available_languages, language_name, tr};
+use crate::i18n::tr;
 use crate::settings::{self, settings};
-use crate::state::{self, ec_ready};
+use crate::state::{self, ComboKind, ec_ready};
 use crate::theme::{MotionStyle, THEME_COLORS, Weight, is_theme_color, ui, ui_text, wash};
 use crate::ui::{button, card, combo, page_heading, segment, stat_row, toggle};
-
-fn appearance_name(slug: &str) -> String {
-    tr(match slug {
-        "light" => "Light",
-        "dark" => "Dark",
-        _ => "System",
-    })
-}
 
 fn appearance_card() -> impl IntoElement {
     card(
@@ -36,22 +26,19 @@ fn appearance_card() -> impl IntoElement {
                             .w(px(140.0))
                             .flex_shrink_0(),
                     )
-                    .child(combo(
-                        "appearance-select",
-                        || tr("Appearance"),
-                        || settings().get().appearance,
-                        || appearance_name(&settings().get().appearance),
-                        || {
-                            vec![
-                                SelectItem::new("system", tr("System")),
-                                SelectItem::new("light", tr("Light")),
-                                SelectItem::new("dark", tr("Dark")),
-                            ]
-                        },
-                        |picked| {
-                            settings::change(|settings| settings.appearance = picked.to_owned())
-                        },
-                    )),
+                    .child(combo(ComboKind::Appearance, "appearance-select")),
+            )
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        ui_text(move || tr("Zoom"), 12.0, Weight::Body, |p| p.muted)
+                            .w(px(140.0))
+                            .flex_shrink_0(),
+                    )
+                    .child(combo(ComboKind::Zoom, "zoom-select")),
             )
             .child(
                 view()
@@ -105,21 +92,6 @@ fn appearance_card() -> impl IntoElement {
     )
 }
 
-/// The slug a language choice is stored under: `system` follows Windows.
-fn language_slug() -> String {
-    settings()
-        .get()
-        .language
-        .unwrap_or_else(|| "system".to_owned())
-}
-
-fn language_label() -> String {
-    match settings().get().language {
-        Some(tag) => language_name(&tag),
-        None => tr("System"),
-    }
-}
-
 fn language_card() -> impl IntoElement {
     card(
         move || tr("Language"),
@@ -137,30 +109,7 @@ fn language_card() -> impl IntoElement {
                 .w(px(140.0))
                 .flex_shrink_0(),
             )
-            .child(combo(
-                "language-select",
-                || tr("Language"),
-                language_slug,
-                language_label,
-                || {
-                    let mut items = vec![SelectItem::new("system", tr("System"))];
-                    items.extend(
-                        available_languages()
-                            .into_iter()
-                            .map(|language| SelectItem::new(language.tag, language.name)),
-                    );
-                    items
-                },
-                |picked| {
-                    settings::change(|settings| {
-                        settings.language = if picked == "system" {
-                            None
-                        } else {
-                            Some(picked.to_owned())
-                        }
-                    })
-                },
-            )),
+            .child(combo(ComboKind::Language, "language-select")),
     )
 }
 
@@ -217,6 +166,61 @@ fn behavior_card() -> impl IntoElement {
                         || settings().get().interval == 2000,
                         || settings::change(|settings| settings.interval = 2000),
                     )),
+            ),
+    )
+}
+
+fn window_card() -> impl IntoElement {
+    card(
+        move || tr("Window"),
+        view()
+            .flex_col()
+            .gap(px(12.0))
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        ui_text(move || tr("Close button"), 12.0, Weight::Body, |p| p.muted)
+                            .w(px(140.0))
+                            .flex_shrink_0(),
+                    )
+                    .child(combo(ComboKind::CloseAction, "close-select")),
+            )
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        view()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .flex_1()
+                            .child(ui_text(
+                                move || tr("Launch at login"),
+                                12.0,
+                                Weight::Body,
+                                |p| p.text,
+                            ))
+                            .child(
+                                ui_text(
+                                    move || tr("Starts RMechrevo when you sign in to Windows"),
+                                    11.0,
+                                    Weight::Body,
+                                    |p| p.muted,
+                                )
+                                .number_of_lines(2),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .test_id("launch-toggle")
+                            .child(toggle(state::login_item, move || {
+                                state::set_login_item(!state::login_item())
+                            })),
+                    ),
             ),
     )
 }
@@ -312,6 +316,7 @@ pub fn content() -> impl IntoElement {
                 .child(appearance_card())
                 .child(language_card())
                 .child(behavior_card())
+                .child(window_card())
                 .child(updates_card())
                 .child(about_card())
                 .child(

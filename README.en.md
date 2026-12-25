@@ -67,8 +67,15 @@ read-back, NVIDIA core and memory clock offsets with driver range checks),
 screen colour (six software presets as gamma ramp plus colour matrix, ICC
 profile association with read-back), settings (theme and interface language as
 drop-downs — System / Light / Dark and System / English / 简体中文, the system
-language by default — accent, animation, sampling interval, the version and a
-"Check for updates" button that asks GitHub for the latest release), the shell
+language by default — accent, animation, sampling interval, what the close
+button does — ask once, minimize to tray or quit, the first close press asks —
+launch at login (off by default, installed app only), the version and a "Check
+for updates" button that asks GitHub for the latest release), interface zoom (System / 50 / 75 / 100 / 150 / 175 / 200 %, System by default) with
+a 1234×844 default window, drop-downs drawn inside the scaled stage so they stay
+aligned, sliders for the
+custom power limits, the charge ceiling and the NVIDIA clock offsets, hover and
+gradient transitions on cards, buttons and the page heading, a tray icon that
+restores the hidden window, the shell
 (Settings pinned to the bottom of the rail, a HUD icon in the title bar that
 toggles a compact panel with the tier, CPU, GPU, fans and battery), tiers in
 the order Silent, Balanced, Turbo, Custom, bilingual UI through `locales/`.

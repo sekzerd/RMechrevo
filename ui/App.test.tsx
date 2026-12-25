@@ -104,6 +104,51 @@ test("the appearance and language pickers are drop-downs", async () => {
   expect(app.storage()["settings"]).toContain('"language":null');
 });
 
+test("the zoom is picked from a drop-down and defaults to the system scale", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-settings");
+  expect(app.texts().some((text) => text.startsWith("System ("))).toBe(true);
+  await app.press("id:zoom-select");
+  await app.waitFor("id:zoom-select-150");
+  expect(app.texts()).toContain("200 %");
+  await app.press("id:zoom-select-150");
+  expect(app.storage()["settings"]).toContain('"zoom":"150"');
+  // The page still works while zoomed.
+  await app.press("id:rail-performance");
+  expect(app.texts()).toContain("Performance");
+  await app.press("id:rail-settings");
+  await app.press("id:zoom-select");
+  await app.waitFor("id:zoom-select-system");
+  await app.press("id:zoom-select-system");
+  expect(app.storage()["settings"]).toContain('"zoom":"system"');
+});
+
+test("the close button and launch-at-login live in the settings", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-settings");
+  expect(app.texts()).toContain("Close button");
+  expect(app.texts()).toContain("Launch at login");
+  await app.press("id:close-select");
+  expect(app.texts()).toContain("Minimize to tray");
+  await app.press("id:close-select-minimize");
+  expect(app.storage()["settings"]).toContain('"closeAction":"minimize"');
+  // Back to asking, so the next run starts from the default.
+  await app.press("id:close-select");
+  await app.press("id:close-select-ask");
+  expect(app.storage()["settings"]).toContain('"closeAction":"ask"');
+});
+
+test("the power limits, charge ceiling and clock offsets are sliders", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-performance");
+  expect(app.texts()).toContain("PL1 (sustained)");
+  await app.press("id:rail-battery");
+  expect(app.texts()).toContain("Charge limit");
+  await app.press("id:rail-graphics");
+  expect(app.texts()).toContain("Core offset");
+  expect(app.texts()).toContain("Memory offset");
+});
+
 test("the settings page shows the version and the update button", async () => {
   const app = await open(".", window);
   await app.press("id:rail-settings");

@@ -7,7 +7,7 @@ use nsh_core::prelude::*;
 use crate::i18n::tr;
 use crate::state::{self, sample};
 use crate::theme::{Weight, ui_text};
-use crate::ui::{bar, button, card, page_heading, stat_row, stepper};
+use crate::ui::{bar, button, card, page_heading, slider_row, stat_row};
 
 /// The ceiling being edited: the draft, or what the EC reports.
 fn current_limit() -> f32 {
@@ -119,19 +119,20 @@ fn limit_card() -> impl IntoElement {
                 )
                 .number_of_lines(2),
             )
+            .child(slider_row(
+                move || tr("Charge limit"),
+                current_limit,
+                40.0,
+                100.0,
+                5.0,
+                "%",
+                |value| state::set_draft_limit(value as i32),
+            ))
             .child(
                 view()
                     .flex_row()
                     .items_center()
                     .gap(px(10.0))
-                    .child(stepper(
-                        current_limit,
-                        "%",
-                        5.0,
-                        40.0,
-                        100.0,
-                        |value| state::set_draft_limit(value as i32),
-                    ))
                     .child(view().flex_1())
                     .child(button(
                         move || tr("No limit"),

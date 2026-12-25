@@ -36,6 +36,14 @@ pub struct Settings {
     pub kb_speed: u8,
     /// The software colour preset the display page has applied.
     pub colour_preset: String,
+    /// What the window's close button does: `ask` (once), `minimize` (to the
+    /// tray) or `quit` (leave the app).
+    pub close_action: String,
+    /// Whether the system starts the app when the user logs in.
+    pub launch_at_login: bool,
+    /// Interface zoom: `system` (the default, 100 % on top of Windows' own
+    /// scaling) or one of `50`, `75`, `100`, `150`, `175`, `200`.
+    pub zoom: String,
 }
 
 impl Default for Settings {
@@ -55,6 +63,9 @@ impl Default for Settings {
             kb_effect: "solid".to_owned(),
             kb_speed: 3,
             colour_preset: "Off".to_owned(),
+            close_action: "ask".to_owned(),
+            launch_at_login: false,
+            zoom: "system".to_owned(),
         }
     }
 }
@@ -77,8 +88,31 @@ impl Settings {
             self.kb_effect = rm_types::KeyboardEffect::Solid.slug().to_owned();
         }
         self.kb_speed = self.kb_speed.clamp(1, 8);
+        if !matches!(self.close_action.as_str(), "ask" | "minimize" | "quit") {
+            self.close_action = "ask".to_owned();
+        }
+        if !matches!(
+            self.zoom.as_str(),
+            "system" | "50" | "75" | "100" | "150" | "175" | "200"
+        ) {
+            self.zoom = "system".to_owned();
+        }
         if rm_core::colour::preset(&self.colour_preset).is_none() && self.colour_preset != "Off" {
             self.colour_preset = "Off".to_owned();
+        }
+    }
+
+    /// The zoom the interface is drawn at: `system` is 1.0 because nsh
+    /// already follows the display's DPI and Windows' text scale.
+    pub fn zoom_factor(&self) -> f32 {
+        match self.zoom.as_str() {
+            "50" => 0.5,
+            "75" => 0.75,
+            "100" | "system" => 1.0,
+            "150" => 1.5,
+            "175" => 1.75,
+            "200" => 2.0,
+            _ => 1.0,
         }
     }
 
