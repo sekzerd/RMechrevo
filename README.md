@@ -1,6 +1,6 @@
 # RMechrevo
 
-机械革命笔记本控制台的 Rust 版，基于 [Native Shell (nsh)](https://nsh.dev)：
+机械革命笔记本控制台的 Rust 版
 
 ## 目录
 
