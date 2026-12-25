@@ -4,10 +4,11 @@
 use std::rc::Rc;
 
 use nsh_core::prelude::*;
-use rm_types::PerfMode;
+use rm_types::{PerfMode, PowerLimits};
 
 use crate::format::{bytes, clock, duty, rpm, temperature, watts};
 use crate::i18n::tr;
+use crate::settings::{Settings, settings};
 use crate::state::{self, display, mode, sample};
 use crate::theme::{Ellipsis, Weight, ui_text};
 use crate::ui::{bar, card_fill, gauge, page_heading, segment};
@@ -320,49 +321,62 @@ fn battery_card() -> impl IntoElement {
     )
 }
 
+/// The limit the current tier runs with: on the custom tier the saved value
+/// (and a slider's drag preview), on a built-in tier the firmware's own number.
+fn tier_limit(
+    id: &'static str,
+    custom: fn(&Settings) -> u8,
+    firmware: fn(&PowerLimits) -> Option<u8>,
+) -> Option<u8> {
+    if mode().get() == PerfMode::Custom {
+        return Some(state::slider_value(id, f32::from(custom(&settings().get()))) as u8);
+    }
+    firmware(&state::tier_limits().get())
+}
+
+/// One of the tier's limits, as the 功耗墙 card shows it.
+fn limit_stat(
+    id: &'static str,
+    label: &'static str,
+    custom: fn(&Settings) -> u8,
+    firmware: fn(&PowerLimits) -> Option<u8>,
+) -> impl IntoElement {
+    crate::ui::stat_row(
+        move || tr(label),
+        move || match tier_limit(id, custom, firmware) {
+            Some(value) => format!("{value} W"),
+            None => "—".to_owned(),
+        },
+        true,
+    )
+}
+
 fn power_card() -> impl IntoElement {
     card_fill(
         "card-power",
         move || tr("Power limits"),
-        None,
+        // The tier whose numbers these are.
+        Some(Rc::new(move || state::mode_name(mode().get()))),
         view()
             .flex_col()
             .gap(px(6.0))
-            .child(crate::ui::stat_row(
-                move || tr("PL1 (sustained)"),
-                move || {
-                    sample()
-                        .get()
-                        .limits
-                        .pl1
-                        .map(|value| format!("{value} W"))
-                        .unwrap_or_else(|| "—".to_owned())
-                },
-                true,
+            .child(limit_stat(
+                "pl1",
+                "PL1 (sustained)",
+                |settings| settings.custom_pl1,
+                |limits| limits.pl1,
             ))
-            .child(crate::ui::stat_row(
-                move || tr("PL2 (boost)"),
-                move || {
-                    sample()
-                        .get()
-                        .limits
-                        .pl2
-                        .map(|value| format!("{value} W"))
-                        .unwrap_or_else(|| "—".to_owned())
-                },
-                true,
+            .child(limit_stat(
+                "pl2",
+                "PL2 (boost)",
+                |settings| settings.custom_pl2,
+                |limits| limits.pl2,
             ))
-            .child(crate::ui::stat_row(
-                move || tr("PL4 (instant)"),
-                move || {
-                    sample()
-                        .get()
-                        .limits
-                        .pl4
-                        .map(|value| format!("{value} W"))
-                        .unwrap_or_else(|| "—".to_owned())
-                },
-                true,
+            .child(limit_stat(
+                "pl4",
+                "PL4 (instant)",
+                |settings| settings.custom_pl4,
+                |limits| limits.pl4,
             )),
     )
 }

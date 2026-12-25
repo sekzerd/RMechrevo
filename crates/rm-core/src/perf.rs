@@ -42,7 +42,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use rm_types::{Failure, PerfMode, Result};
+use rm_types::{Failure, PerfMode, PowerLimits, Result};
 
 pub const MODE_REGISTER: u32 = 0x7AB;
 pub const TRIGGER_REGISTER: u32 = 0x767;
@@ -247,6 +247,14 @@ const TIER_WATTS: [(PerfMode, [u32; 3]); 3] = [
     (PerfMode::Turbo, [1959, 1960, 1961]),
 ];
 
+/// The addresses of a built-in tier's table: PL1, PL2, PL4, then a fourth byte.
+fn tier_addresses(mode: PerfMode) -> Option<[u32; 3]> {
+    TIER_WATTS
+        .iter()
+        .find(|(tier, _)| *tier == mode)
+        .map(|(_, addresses)| *addresses)
+}
+
 /// The tier's own PL1/PL2, or the custom slots for the custom tier.
 pub fn tier_watts(mode: PerfMode) -> Option<(u8, u8)> {
     if mode == PerfMode::Custom {
@@ -256,14 +264,29 @@ pub fn tier_watts(mode: PerfMode) -> Option<(u8, u8)> {
         let pl2 = values[1].filter(|value| *value != 0)?;
         return Some((pl1, pl2));
     }
-    let addresses = TIER_WATTS
-        .iter()
-        .find(|(tier, _)| *tier == mode)
-        .map(|(_, addresses)| *addresses)?;
+    let addresses = tier_addresses(mode)?;
     let values = super::ec::read_bytes(&addresses);
     let pl1 = values[0].filter(|value| *value != 0)?;
     let pl2 = values[1].filter(|value| *value != 0)?;
     Some((pl1, pl2))
+}
+
+/// Every limit of one tier, as the firmware has it: the built-in tiers from
+/// their own table, the custom tier from the slots it writes. A byte the EC
+/// does not hold is `None`, as in [`super::limits::read`].
+pub fn tier_limits(mode: PerfMode) -> PowerLimits {
+    if mode == PerfMode::Custom {
+        return super::limits::read();
+    }
+    let Some(addresses) = tier_addresses(mode) else {
+        return PowerLimits::default();
+    };
+    let values = super::ec::read_bytes(&addresses);
+    PowerLimits {
+        pl1: values[0].filter(|value| *value != 0),
+        pl2: values[1].filter(|value| *value != 0),
+        pl4: values[2].filter(|value| *value != 0),
+    }
 }
 
 /// Hands the tier's wattage to the CPU's own package power limit, when PawnIO
@@ -405,6 +428,25 @@ mod tests {
             decode(&registers_with(0x10, 0x20, 0x60, 0x40, 0)),
             PerfMode::Balanced
         );
+    }
+
+    #[test]
+    fn a_built_in_tier_reads_its_own_table() {
+        // The three tiers keep their own PL1/PL2/PL4 bytes; the dashboard shows
+        // the current tier's, so a shared table would show the same numbers
+        // whichever tier is selected. Skips itself where the EC is unreachable.
+        let Some(turbo) = tier_limits(PerfMode::Turbo).pl1 else {
+            eprintln!("no tier table on this machine right now; skipping");
+            return;
+        };
+        let silent = tier_limits(PerfMode::Silent).pl1;
+        assert!(
+            silent.is_some(),
+            "silent has no PL1 while turbo has {turbo}"
+        );
+        assert_ne!(turbo, silent.unwrap_or(turbo), "the tiers share one table");
+        // PL4 comes from the table's third byte, not from PL2.
+        assert!(tier_limits(PerfMode::Turbo).pl4.is_some());
     }
 
     #[test]

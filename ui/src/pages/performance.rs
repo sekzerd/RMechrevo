@@ -8,7 +8,7 @@ use rm_types::PerfMode;
 
 use crate::i18n::tr;
 use crate::settings::{self, settings};
-use crate::state::{self, mode, sample};
+use crate::state::{self, mode};
 use crate::theme::{Ellipsis, Weight, ui_text};
 use crate::ui::{button, card, page_heading, segment, slider_range, slider_row, toggle};
 
@@ -134,6 +134,16 @@ fn cooling_card() -> impl IntoElement {
     )
 }
 
+/// The limits the firmware holds for the current tier, under the page title.
+/// Empty when this machine cannot read them, so nothing says "unavailable".
+fn tier_limits_text() -> String {
+    let limits = state::tier_limits().get();
+    match (limits.pl1, limits.pl2, limits.pl4) {
+        (Some(pl1), Some(pl2), Some(pl4)) => format!("PL1 {pl1} W · PL2 {pl2} W · PL4 {pl4} W"),
+        _ => String::new(),
+    }
+}
+
 pub fn content() -> impl IntoElement {
     scroll()
         .flex_1()
@@ -146,16 +156,9 @@ pub fn content() -> impl IntoElement {
                 .gap(px(14.0))
                 .child(page_heading(
                     move || tr("Performance"),
-                    Some(Rc::new(move || {
-                        let limits = sample().get().limits.clone();
-                        match (limits.pl1, limits.pl2, limits.pl4) {
-                            (Some(pl1), Some(pl2), Some(pl4)) => {
-                                format!("PL1 {pl1} W · PL2 {pl2} W · PL4 {pl4} W")
-                            }
-                            // Nothing to say when the limits cannot be read.
-                            _ => String::new(),
-                        }
-                    })),
+                    // The limits of the tier in force, under the title the way
+                    // the dashboard shows the machine under its own.
+                    Some(Rc::new(tier_limits_text)),
                     Vec::new(),
                 ))
                 .child(card(

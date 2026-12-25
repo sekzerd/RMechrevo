@@ -9,7 +9,8 @@ use std::time::Duration;
 use nsh_core::prelude::*;
 use rm_core as hardware;
 use rm_types::{
-    DisplayState, GpuRoute, KeyboardEffect, Machine, Overclock, PerfMode, Result, Telemetry,
+    DisplayState, GpuRoute, KeyboardEffect, Machine, Overclock, PerfMode, PowerLimits, Result,
+    Telemetry,
 };
 
 use crate::i18n::{tr, tr_args};
@@ -29,6 +30,13 @@ pub fn mode() -> Signal<PerfMode> {
 
 pub fn display() -> Signal<DisplayState> {
     global::<DisplayState>()
+}
+
+/// The current tier's power limits as the firmware has them: the built-in
+/// tiers from their own table, the custom tier from its slots. Refreshed with
+/// every sample and after a tier switch.
+pub fn tier_limits() -> Signal<PowerLimits> {
+    global::<PowerLimits>()
 }
 
 /* ---------------------------------------------------------------- sliders */
@@ -1052,6 +1060,12 @@ fn poll_once() {
     let running = hardware::keyboard::cycling();
     if cycling() != running {
         global::<Cycling>().set(Cycling(running));
+    }
+    // The tier's own limits, for the dashboard's power card: switching tiers
+    // changes the numbers there, not just the fan table.
+    let tier = hardware::perf::tier_limits(mode().get());
+    if tier_limits().get() != tier {
+        tier_limits().set(tier);
     }
     refresh_pawnio();
 }

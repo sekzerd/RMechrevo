@@ -157,6 +157,11 @@ test("the power limits, charge ceiling and clock offsets are sliders", async () 
   const after = storedPl1();
   expect(after).toBeGreaterThan(before);
   expect(after % 5).toBe(0);
+  // Under the title: the limits of the tier in force, as the firmware holds
+  // them (the EC is readable on this machine; CI runs no TSX tests).
+  expect(
+    app.texts().some((text) => /^PL1 \d+ W · PL2 \d+ W · PL4 \d+ W$/.test(text)),
+  ).toBe(true);
   await app.press("id:rail-battery");
   expect(app.texts()).toContain("Charge limit");
   await app.press("id:rail-graphics");
@@ -213,6 +218,11 @@ test("the dashboard cards are flush in their rows at the default window", async 
   expect(battery.x + battery.width).toBeGreaterThan(1234 - 24 - 80);
   expect(battery.x + battery.width).toBeLessThanOrEqual(1234);
   expect(cards.mode.width).toBeGreaterThan(cards.fans.width * 0.9);
+  // The power card carries the current tier's limits: its three rows are there
+  // and at least one reads a wattage instead of a dash (the EC is readable on
+  // this machine; CI runs no TSX tests).
+  expect(app.texts()).toContain("PL1 (sustained)");
+  expect(app.texts().some((text) => /^\d+ W$/.test(text))).toBe(true);
   // The mode card's caption carries the limits when they can be read and stays
   // empty otherwise: no "unavailable" text anywhere on the page.
   expect(app.texts()).not.toContain("Power limits unavailable");
