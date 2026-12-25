@@ -131,8 +131,10 @@ themselves when the EC is missing.
   `.relative().overflow_hidden()` and records the viewport through `.on_layout` into
   `state::set_viewport`; the stage inside is absolutely positioned at viewport/zoom with
   `.origin_top_left().scale(zoom)`, and everything else is drawn inside it.
-- Settings page footer: the version (`app_info().version`, stamped from the tag by the
-  release workflow) and "Check for updates", which `fetch`es
+- Settings page "About" card (was "Updates"; the page's bottom footer is gone): the app name
+  and version (`app_info().version`, stamped from the tag by the release workflow) and
+  "Check for updates" share one row (version left, button right), with the caption line
+  under it; the button `fetch`es
   `api.github.com/repos/sekzerd/RMechrevo/releases/latest` (needs
   `capabilities.network.hosts` and `openUrl.schemes`) and opens the release page — it
   never downloads or installs by itself.

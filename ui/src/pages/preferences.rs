@@ -223,7 +223,7 @@ fn about_card() -> impl IntoElement {
 
 fn updates_card() -> impl IntoElement {
     card(
-        move || tr("Updates"),
+        move || tr("About"),
         view()
             .flex_col()
             .gap(px(10.0))
@@ -232,6 +232,12 @@ fn updates_card() -> impl IntoElement {
                     .flex_row()
                     .items_center()
                     .gap(px(12.0))
+                    .child(view().test_id("app-version").child(ui_text(
+                        move || format!("{} {}", tr("RMechrevo"), state::version()),
+                        12.0,
+                        Weight::Body,
+                        |p| p.text,
+                    )))
                     .child(view().flex_1())
                     .child(button(
                         move || tr("Check for updates"),
@@ -313,18 +319,6 @@ pub fn content() -> impl IntoElement {
                 .child(pawnio_card())
                 .child(window_card())
                 .child(updates_card())
-                .child(about_card())
-                .child(
-                    view()
-                        .items_center()
-                        .py(px(6.0))
-                        .child(ui_text(
-                            move || format!("{} {}", tr("RMechrevo"), state::version()),
-                            11.0,
-                            Weight::Body,
-                            |p| p.muted,
-                        ))
-                        .test_id("app-version"),
-                ),
+                .child(about_card()),
         )
 }

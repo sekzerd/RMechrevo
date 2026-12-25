@@ -257,12 +257,24 @@ test("the power limits, charge ceiling and clock offsets are sliders", async () 
   expect(app.texts()).toContain("Memory offset");
 });
 
-test("the settings page shows the version and the update button", async () => {
+test("the settings page shows the version and the update button in the About card", async () => {
   const app = await open(".", window);
   await app.press("id:rail-settings");
   const texts = app.texts();
+  expect(texts).toContain("About");
+  expect(texts).not.toContain("Updates");
   expect(texts.some((text) => /^RMechrevo \d+\.\d+\.\d+$/.test(text))).toBe(true);
   expect(texts).toContain("Check for updates");
+  // The version line and the update button share one row of the About card.
+  const version = app.layout("id:app-version");
+  expect(version).not.toBeNull();
+  const about = app.layout("text:About");
+  expect(about).not.toBeNull();
+  expect((version as Frame).y).toBeGreaterThan((about as Frame).y);
+  const button = app.layout("text:Check for updates");
+  expect(button).not.toBeNull();
+  expect(Math.abs((version as Frame).y - (button as Frame).y)).toBeLessThanOrEqual(2);
+  expect((button as Frame).x).toBeGreaterThan((version as Frame).x + (version as Frame).width);
 });
 
 type Frame = { x: number; y: number; width: number; height: number };
