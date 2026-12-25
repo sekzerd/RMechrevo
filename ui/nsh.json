@@ -1,8 +1,8 @@
 {
   "name": "RMechrevo",
   "id": "com.sekzerd.rmechrevo",
-  "version": "0.2.1",
-  "build": 3,
+  "version": "0.2.2",
+  "build": 4,
   "rust": ".",
   "root": "App",
   "capabilities": {
