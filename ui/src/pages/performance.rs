@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::settings::{self, settings};
 use crate::state::{self, mode, sample};
 use crate::theme::{Ellipsis, Weight, ui_text};
-use crate::ui::{button, card, page_heading, segment, slider_row, toggle};
+use crate::ui::{button, card, page_heading, segment, slider_range, slider_row, toggle};
 
 fn segments() -> impl IntoElement {
     view().flex_row().gap(px(6.0)).children(
@@ -41,18 +41,18 @@ fn apply_limits() {
 }
 
 fn limit_row(
+    id: &'static str,
     label: &'static str,
     value: impl Fn() -> f32 + Copy + 'static,
-    on_change: impl Fn(f32) + Copy + 'static,
+    on_commit: impl Fn(f32) + Copy + 'static,
 ) -> impl IntoElement {
     view().flex_col().gap(px(2.0)).child(slider_row(
+        id,
         move || tr(label),
         value,
-        5.0,
-        200.0,
-        5.0,
+        slider_range(5.0, 200.0, 5.0),
         "W",
-        on_change,
+        on_commit,
     ))
 }
 
@@ -63,16 +63,19 @@ fn custom_card() -> impl IntoElement {
             .flex_col()
             .gap(px(10.0))
             .child(limit_row(
+                "pl1",
                 "PL1 (sustained)",
                 move || settings().get().custom_pl1 as f32,
                 |value| settings::change(|settings| settings.custom_pl1 = value as u8),
             ))
             .child(limit_row(
+                "pl2",
                 "PL2 (boost)",
                 move || settings().get().custom_pl2 as f32,
                 |value| settings::change(|settings| settings.custom_pl2 = value as u8),
             ))
             .child(limit_row(
+                "pl4",
                 "PL4 (instant)",
                 move || settings().get().custom_pl4 as f32,
                 |value| settings::change(|settings| settings.custom_pl4 = value as u8),

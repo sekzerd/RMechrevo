@@ -9,7 +9,7 @@ use rm_types::GpuRoute;
 use crate::i18n::tr;
 use crate::state::{self, sample};
 use crate::theme::{Weight, ui_text};
-use crate::ui::{button, card, page_heading, segment, slider_row, stat_row};
+use crate::ui::{button, card, page_heading, segment, slider_range, slider_row, stat_row};
 
 /// The steppers cover the ranges this driver family reports; the apply path
 /// still checks the range the driver itself gives and refuses anything else.
@@ -124,20 +124,18 @@ fn overclock_card() -> impl IntoElement {
             .flex_col()
             .gap(px(12.0))
             .child(slider_row(
+                "core-offset",
                 move || tr("Core offset"),
                 || state::draft_core() as f32,
-                CORE_MIN,
-                CORE_MAX,
-                25.0,
+                slider_range(CORE_MIN, CORE_MAX, 25.0),
                 "MHz",
                 |value| state::set_draft_core(value as i32),
             ))
             .child(slider_row(
+                "memory-offset",
                 move || tr("Memory offset"),
                 || state::draft_memory() as f32,
-                MEMORY_MIN,
-                MEMORY_MAX,
-                50.0,
+                slider_range(MEMORY_MIN, MEMORY_MAX, 50.0),
                 "MHz",
                 |value| state::set_draft_memory(value as i32),
             ))

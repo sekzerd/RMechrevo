@@ -31,6 +31,48 @@ pub fn display() -> Signal<DisplayState> {
     global::<DisplayState>()
 }
 
+/* ---------------------------------------------------------------- sliders */
+
+/// The slider a pointer is dragging right now, and the value it is at. It is
+/// only what the row draws: the setting (or the firmware) is written on the
+/// release, so a drag is one command, not one per pixel.
+#[derive(Clone, Copy, Default)]
+struct SliderDrag {
+    id: Option<&'static str>,
+    value: f32,
+}
+
+fn slider_drag() -> Signal<SliderDrag> {
+    global::<SliderDrag>()
+}
+
+/// The value a slider row shows: the pointer's while it drags `id`, else the
+/// value that was applied.
+pub fn slider_value(id: &'static str, applied: f32) -> f32 {
+    let drag = slider_drag().get();
+    if drag.id == Some(id) {
+        drag.value
+    } else {
+        applied
+    }
+}
+
+/// `id` is dragging to `value`: draw it, write nothing.
+pub fn drag_slider(id: &'static str, value: f32) {
+    slider_drag().set(SliderDrag {
+        id: Some(id),
+        value,
+    });
+}
+
+/// The pointer let go of `id`: the row goes back to the applied value.
+pub fn release_slider(id: &'static str) {
+    let drag = slider_drag();
+    if drag.get().id == Some(id) {
+        drag.set(SliderDrag::default());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{is_newer, version_parts};

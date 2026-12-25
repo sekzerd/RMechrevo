@@ -65,6 +65,9 @@ fmt / clippy / cargo test（硬件测试没有 EC 时会自己跳过）。
   不裁切。布局回归断言在 `ui/App.test.tsx` 两条 dashboard 测试里（`id:card-*` 和
   四个档位格子的 x/y/w/h）。
 - 性能档位顺序统一 **Silent → Balanced → Turbo → Custom**，总览页和性能页两处都要改。
+- 滑块一律用 `ui::slider_row(id, …)`：拖动过程中只写 `state::drag_slider` 的预览（行内数值和滑块
+  跟着指针走），真正下发只在鼠标抬起 / 按键步进结束时（`on_change_end` → `on_commit`），
+  所以一次拖动只改一次设置、只存一次盘；行内的数值读 `state::slider_value(id, 应用值)`。
 - 设置里的主题、界面语言用 `nsh_base::select` 的 `combo()`（`ui/src/ui.rs`）：值是 slug
   （`system` / `light` / `dark`，语言 `system` / `en` / `zh-CN`），语言 `system` 存 `None`
   跟随系统。下拉样式靠 `render_item` + `popup_style` 自己画，别指望主题 token。

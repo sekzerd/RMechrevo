@@ -144,6 +144,19 @@ test("the power limits, charge ceiling and clock offsets are sliders", async () 
   expect(app.texts()).toContain("PL1 (sustained)");
   // Unreadable limits are left out, never announced as unavailable.
   expect(app.texts()).not.toContain("Power limits unavailable");
+  // A drag moves the thumb with the pointer and writes the setting once, on
+  // the release; the press lands on the thumb and goes to the right.
+  const storedPl1 = () => {
+    const raw = app.storage()["settings"];
+    // Nothing saved yet: the custom tier's default PL1 is 100 W.
+    return raw ? Number(JSON.parse(raw).customPl1) : 100;
+  };
+  const before = storedPl1();
+  expect(app.layout("label:PL1 (sustained)")).not.toBeNull();
+  await app.drag("label:PL1 (sustained)", { x: 60 });
+  const after = storedPl1();
+  expect(after).toBeGreaterThan(before);
+  expect(after % 5).toBe(0);
   await app.press("id:rail-battery");
   expect(app.texts()).toContain("Charge limit");
   await app.press("id:rail-graphics");

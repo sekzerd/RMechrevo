@@ -205,7 +205,13 @@ pub fn pill(label: impl IntoReactive<SharedString>, active: bool) -> impl IntoEl
 
 /* ----------------------------------------------------------------- gauges */
 
-/// A horizontal gauge: a track and a fill whose width follows `ratio`.
+/// A percentage (0..100) as the bar's ratio (0..1).
+fn percent_ratio(percent: f32) -> f32 {
+    (percent / 100.0).clamp(0.0, 1.0)
+}
+
+/// A horizontal gauge: a track and a fill whose width follows `ratio`, which is
+/// 0..1 — a load or a duty percentage goes through [`percent_ratio`] first.
 pub fn bar(
     ratio: impl Fn() -> f32 + Copy + 'static,
     height: f32,
@@ -249,7 +255,8 @@ pub fn gauge(
                 .child(view().flex_1())
                 .child(ui_text(detail, 11.0, Weight::Body, |p| p.muted).ellipsis()),
         )
-        .child(bar(value, 6.0, color))
+        // `value` is a percentage, the bar wants a 0..1 ratio.
+        .child(bar(move || percent_ratio(value()), 6.0, color))
 }
 
 /* -------------------------------------------------------------- controls */
@@ -340,18 +347,34 @@ pub fn stepper(
         )
 }
 
+/// A slider's ends and the step it snaps to.
+#[derive(Clone, Copy)]
+pub struct SliderRange {
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+}
+
+pub const fn slider_range(min: f32, max: f32, step: f32) -> SliderRange {
+    SliderRange { min, max, step }
+}
+
 /// A labelled slider with its reading on the right; the track fills the row.
+/// The row follows the pointer while it drags and calls `on_commit` once, when
+/// the pointer is released: a drag writes nothing until it ends.
 pub fn slider_row(
+    id: &'static str,
     label: impl IntoReactive<SharedString>,
     value: impl Fn() -> f32 + Copy + 'static,
-    min: f32,
-    max: f32,
-    step: f32,
+    range: SliderRange,
     unit: &'static str,
-    on_change: impl Fn(f32) + 'static,
+    on_commit: impl Fn(f32) + Copy + 'static,
 ) -> impl IntoElement {
     let label = label.into_reactive();
     let named = label.clone();
+    // What the row shows: the value under the pointer while a drag is in
+    // flight, the applied one otherwise.
+    let shown = move || crate::state::slider_value(id, value());
     view()
         .flex_row()
         .items_center()
@@ -365,10 +388,10 @@ pub fn slider_row(
         .child(
             view().flex_1().child(
                 slider()
-                    .min(f64::from(min))
-                    .max(f64::from(max))
-                    .step(f64::from(step))
-                    .value(move || SliderValue::Single(f64::from(value())))
+                    .min(f64::from(range.min))
+                    .max(f64::from(range.max))
+                    .step(f64::from(range.step))
+                    .value(move || SliderValue::Single(f64::from(shown())))
                     .accessibility_label(move || Some(named.get()))
                     .track_style(move |style| style.w(relative(1.0)).h(px(18.0)).justify_center())
                     .indicator_style(move |style| style.h(px(4.0)).rounded(px(2.0)).bg(ui().accent))
@@ -380,9 +403,17 @@ pub fn slider_row(
                             .border_2()
                             .border_color(ui().card)
                     })
-                    .on_change(move |value: &SliderValue| {
-                        if let SliderValue::Single(value) = value {
-                            on_change(*value as f32);
+                    // Every move of the drag only moves the row.
+                    .on_change(move |next: &SliderValue| {
+                        if let SliderValue::Single(next) = next {
+                            crate::state::drag_slider(id, *next as f32);
+                        }
+                    })
+                    // The pointer lifted (or a key stepped): the one command.
+                    .on_change_end(move |next: &SliderValue| {
+                        if let SliderValue::Single(next) = next {
+                            crate::state::release_slider(id);
+                            on_commit(*next as f32);
                         }
                     }),
             ),
@@ -390,7 +421,7 @@ pub fn slider_row(
         .child(
             ui_text(
                 move || {
-                    let value = value();
+                    let value = shown();
                     if (value.fract()).abs() < 0.01 {
                         format!("{value:.0} {unit}")
                     } else {
@@ -723,4 +754,23 @@ pub fn toast_bubble(
 pub fn with_duration(mut timing: KeyframeTiming) -> KeyframeTiming {
     timing.duration_ms = 180.0;
     timing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_ratio;
+
+    /// The fill takes a 0..1 ratio: a percentage handed in as-is saturates the
+    /// bar, which is how a 7 % load used to draw a full gauge.
+    #[test]
+    fn a_single_digit_load_is_a_sliver_of_the_bar() {
+        assert!((percent_ratio(7.0) - 0.07).abs() < 1e-6);
+        assert!(percent_ratio(1.0) < 0.02);
+        assert_eq!(percent_ratio(0.0), 0.0);
+        assert_eq!(percent_ratio(50.0), 0.5);
+        assert_eq!(percent_ratio(100.0), 1.0);
+        // Out of range values settle at the ends instead of overflowing.
+        assert_eq!(percent_ratio(140.0), 1.0);
+        assert_eq!(percent_ratio(-5.0), 0.0);
+    }
 }
