@@ -3,6 +3,7 @@
   "id": "com.sekzerd.rmechrevo",
   "version": "0.2.4",
   "build": 6,
+  "icon": "icon.svg",
   "rust": ".",
   "root": "App",
   "capabilities": {

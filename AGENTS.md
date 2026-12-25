@@ -121,6 +121,11 @@ themselves when the EC is missing.
 - Launch at login: `launch_at_login()` only reads, `set_launch_at_login(bool)` only writes
   on a user toggle. Under `nsh run` the platform answers `Unavailable`, which toasts "only
   works in the installed app" and rolls the setting back.
+- App icon: `ui/icon.svg` (a gauge with a needle on the dark tile, orange accent), named by
+  `nsh.json` `"icon": "icon.svg"`. `nsh package --target windows` rasterises it into the
+  exe's icon resource and writes `nsh/icon.ico`, which the runner also uses for the window,
+  tray and notifications — no workflow change needed, the release job already runs
+  `nsh package ui --target windows`.
 - Motion: card hover transitions its border/background (`.motion(220.0)` + `wash`); the
   primary button and the heading's accent bar use `bg_linear_*` + `gradient_*`, and the
   bar's moving highlight is driven by `state::phase()` (one frame per 250 ms, stopped when

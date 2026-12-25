@@ -35,6 +35,7 @@ RMechrevo/
 └─ ui/                     nsh 应用（纯 Rust root）
    ├─ nsh.json               name/id/version，rust "."，root "App"
    ├─ locales/               en.json、zh-CN.json（key 是英文原文）
+   ├─ icon.svg               应用图标（SVG，nsh package 嵌入 exe）
    ├─ App.test.tsx           nsh test：只读硬件，不改任何寄存器
    └─ src/                   app/shell/pages/state/theme/ui/i18n/settings
 ```

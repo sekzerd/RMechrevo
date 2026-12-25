@@ -35,6 +35,7 @@ RMechrevo/
 └─ ui/                     the nsh app (pure Rust root)
    ├─ nsh.json               name/id/version, rust ".", root "App"
    ├─ locales/               en.json, zh-CN.json (keys are the English originals)
+   ├─ icon.svg               app icon (SVG, nsh package embeds it in the exe)
    ├─ App.test.tsx           nsh test: reads hardware, changes no register
    └─ src/                   app/shell/pages/state/theme/ui/i18n/settings
 ```
