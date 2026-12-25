@@ -20,7 +20,7 @@ RMechrevo/
 │     ├─ gpu_mux.rs          显卡路线（UEFI 变量 offset 98，Intel/AMD 编码）+ 内屏适配器判断
 │     ├─ nvapi_oc.rs         NVIDIA 频率偏移（NVAPI P-States 20，P0 core/memory）
 │     ├─ colour.rs           屏幕色彩（gamma 曲线 + 5×5 色彩矩阵 + ICC 关联）
-│     ├─ display.rs          刷新率（EnumDisplaySettings/ChangeDisplaySettings）+ 亮度（DDC）
+│     ├─ display.rs          刷新率（EnumDisplaySettings/ChangeDisplaySettings）+ 亮度（视频电源设置，DDC 兜底）
 │     ├─ machine.rs          机型身份、是否提权、CPU 厂商、内屏适配器
 │     ├─ nvml.rs             GPU 遥测（nvml.dll）
 │     └─ telemetry.rs        CPU 负载/频率/温度（PDH 热区）、内存、汇总采样
@@ -124,7 +124,7 @@ cargo run --manifest-path ui/Cargo.toml
 1. `check`：两个工作区的 `cargo fmt --check`、`cargo test`、`cargo clippy`；
 2. `release`：装 nsh、把标签版本写进 `ui/nsh.json` 与 `ui/Cargo.toml`、
    `nsh package ui --target windows`，把 `.nsh/out/RMechrevo/RMechrevo.exe` 复制成
-   `RMechrevo-<version>.exe`，发布到 GitHub Release（带 sha256 说明）。
+   `RMechrevo-<tag>.exe`（例如 `RMechrevo-v0.2.0.exe`），发布到 GitHub Release（带 sha256 说明）。
 
 `nsh test ui` 依赖本机 EC 桥，不在 CI 里跑。
 

@@ -105,7 +105,7 @@ jobs:
       - name: Build the standalone exe
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "${{ github.ref_name }}"
           nsh package ui --target windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $built = ".nsh/out/RMechrevo/RMechrevo.exe"
@@ -114,23 +114,25 @@ jobs:
             Write-Error "nsh package produced no executable"
             exit 1
           }
-          $single = "RMechrevo-$version.exe"
+          # The asset keeps the tag's own spelling: RMechrevo-v0.2.0.exe.
+          $single = "RMechrevo-$tag.exe"
           Copy-Item $built $single -Force
           Get-Item $single | Format-Table Name, Length
 
       - name: Collect the release files
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
-          $files = @("RMechrevo-$version.exe")
+          $tag = "${{ github.ref_name }}"
+          $asset = "RMechrevo-$tag.exe"
+          $files = @($asset)
           foreach ($file in $files) {
             if (-not (Test-Path $file)) {
               Write-Error "missing release asset $file"
               exit 1
             }
           }
-          $digest = (Get-FileHash "RMechrevo-$version.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "RMechrevo ${{ github.ref_name }}`n`nRMechrevo-$version.exe  sha256 $digest" | Set-Content notes.txt -Encoding utf8
+          $digest = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          "RMechrevo $tag`n`n$asset  sha256 $digest" | Set-Content notes.txt -Encoding utf8
           "RELEASE_FILES=$($files -join ',')" >> $env:GITHUB_ENV
 
       - name: Upload build artifact
