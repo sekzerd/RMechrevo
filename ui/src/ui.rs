@@ -3,6 +3,7 @@
 
 use nsh_base::{SliderValue, slider};
 use nsh_core::BoxShadow;
+use nsh_core::TransformKind;
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
@@ -234,11 +235,27 @@ fn percent_ratio(percent: f32) -> f32 {
 
 /// A horizontal gauge: a track and a fill whose width follows `ratio`, which is
 /// 0..1 — a load or a duty percentage goes through [`percent_ratio`] first.
+/// A new ratio eases in over [`BAR_EASE_MS`] instead of jumping.
 pub fn bar(
     ratio: impl Fn() -> f32 + Copy + 'static,
     height: f32,
     color: impl Fn(&Palette) -> Hsla + Copy + 'static,
 ) -> impl IntoElement {
+    let target = move || ratio().clamp(0.0, 1.0).max(0.015);
+    // The fill spans the track and is scaled from its left edge by an animated
+    // value: the width moves on the animation graph, so a sample that lands
+    // mid-way continues from where the fill is on screen.
+    let scale = animated_value(target());
+    effect(move || {
+        let next = target();
+        untracked(|| {
+            if reduce_motion() || !crate::theme::animations_enabled() {
+                scale.set(next);
+            } else {
+                let _ = scale.timing(next, BAR_EASE_MS, Easing::EaseOut);
+            }
+        });
+    });
     view()
         .h(px(height))
         .w_full()
@@ -248,11 +265,17 @@ pub fn bar(
         .child(
             view()
                 .h(px(height))
+                .w(relative(1.0))
+                .origin_left()
+                .bind_transform(TransformKind::ScaleX, &scale)
                 .rounded(px(height / 2.0))
-                .w(move || relative(ratio().clamp(0.0, 1.0).max(0.015)))
                 .bg(move || color(&ui())),
         )
 }
+
+/// How long a gauge's fill takes to reach a new ratio. The dashboard samples
+/// once a second, so the move settles before the next value arrives.
+const BAR_EASE_MS: f32 = 450.0;
 
 /// A big percentage with its label, for the CPU and GPU cards.
 pub fn gauge(

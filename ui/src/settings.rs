@@ -50,7 +50,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             appearance: "system".to_owned(),
-            theme_color: "teal".to_owned(),
+            theme_color: "orange".to_owned(),
             language: None,
             animations: true,
             start_page: "dashboard".to_owned(),
@@ -76,7 +76,7 @@ impl Settings {
             self.appearance = "system".to_owned();
         }
         if theme::is_theme_color(&self.theme_color).is_none() {
-            self.theme_color = "teal".to_owned();
+            self.theme_color = "orange".to_owned();
         }
         if Page::from_id(&self.start_page).is_none() {
             self.start_page = "dashboard".to_owned();

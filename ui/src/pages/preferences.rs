@@ -70,7 +70,7 @@ fn appearance_card() -> impl IntoElement {
                                             option.light
                                         }
                                     })
-                                    .unwrap_or(0x0E7490);
+                                    .unwrap_or(0xC2410C);
                                 crate::theme::rgb_hex(color)
                             })
                             .border_2()

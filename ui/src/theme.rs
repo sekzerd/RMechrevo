@@ -79,10 +79,10 @@ fn dark_palette() -> Palette {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum ThemeColor {
     #[default]
+    Orange,
     Teal,
     Blue,
     Green,
-    Orange,
     Purple,
     Pink,
     Red,
@@ -98,6 +98,13 @@ pub struct ThemeColorOption {
 }
 
 pub const THEME_COLORS: [ThemeColorOption; 7] = [
+    ThemeColorOption {
+        id: ThemeColor::Orange,
+        name: "Orange",
+        slug: "orange",
+        light: 0xC2410C,
+        dark: 0xFB923C,
+    },
     ThemeColorOption {
         id: ThemeColor::Teal,
         name: "Teal",
@@ -118,13 +125,6 @@ pub const THEME_COLORS: [ThemeColorOption; 7] = [
         slug: "green",
         light: 0x15803D,
         dark: 0x4ADE80,
-    },
-    ThemeColorOption {
-        id: ThemeColor::Orange,
-        name: "Orange",
-        slug: "orange",
-        light: 0xC2410C,
-        dark: 0xFB923C,
     },
     ThemeColorOption {
         id: ThemeColor::Purple,

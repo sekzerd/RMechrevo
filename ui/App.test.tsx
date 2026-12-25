@@ -74,6 +74,24 @@ test("the accent color is persisted", async () => {
   await app.press("id:rail-settings");
   await app.press("id:accent-blue");
   expect(app.storage()["settings"]).toContain('"themeColor":"blue"');
+  // Back to the default accent, so the next run starts from it.
+  await app.press("id:accent-orange");
+  expect(app.storage()["settings"]).toContain('"themeColor":"orange"');
+});
+
+test("the defaults follow Windows with the orange accent, listed first", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-settings");
+  const raw = app.storage()["settings"] as string | undefined;
+  // Nothing has been pressed yet: the saved settings are the defaults.
+  expect(raw === undefined || raw.includes('"appearance":"system"')).toBe(true);
+  expect(raw === undefined || raw.includes('"themeColor":"orange"')).toBe(true);
+  // The orange swatch is the leftmost of the row, teal second.
+  const orange = app.layout("id:accent-orange");
+  const teal = app.layout("id:accent-teal");
+  expect(orange).not.toBeNull();
+  expect(teal).not.toBeNull();
+  expect((orange as Frame).x).toBeLessThan((teal as Frame).x);
 });
 
 test("the chinese locale translates the shell", async () => {

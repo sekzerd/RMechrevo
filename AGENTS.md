@@ -126,6 +126,12 @@ themselves when the EC is missing.
   bar's moving highlight is driven by `state::phase()` (one frame per 250 ms, stopped when
   animations are off). Do not shorten that phase loop to tens of milliseconds — `nsh test`
   then never sees an idle frame and slows to a crawl.
+- Gauges (`ui::bar`, and `ui::gauge` through it): the fill is full width and scaled from
+  its left edge (`origin_left()` + `bind_transform(TransformKind::ScaleX, &value)`), driven
+  by an `animated_value` that an `effect` moves with `timing(.., BAR_EASE_MS, EaseOut)` — a
+  new ratio eases in instead of jumping; `set` at once when animations are off or
+  `reduce_motion()`. Width itself is not a transitionable/animatable property, hence the
+  transform.
 - Interface zoom: `settings.zoom` = `system` (default, 1.0, nsh already follows the
   Windows DPI) or `50`/`75`/`100`/`150`/`175`/`200`. The root view in `app.rs` is
   `.relative().overflow_hidden()` and records the viewport through `.on_layout` into
