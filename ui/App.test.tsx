@@ -203,6 +203,17 @@ test("the dashboard cards are flush in their rows at the default window", async 
   // The mode card's caption carries the limits when they can be read and stays
   // empty otherwise: no "unavailable" text anywhere on the page.
   expect(app.texts()).not.toContain("Power limits unavailable");
+  // The tiers are a two-by-two grid: equal cell widths, two rows.
+  const silent = measured(app, "Silent");
+  const balanced = measured(app, "Balanced");
+  const turbo = measured(app, "Turbo");
+  const custom = measured(app, "Custom");
+  for (const cell of [balanced, turbo, custom]) {
+    expect(Math.abs(cell.width - silent.width)).toBeLessThanOrEqual(1);
+  }
+  expect(Math.abs(balanced.y - silent.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(custom.y - turbo.y)).toBeLessThanOrEqual(1);
+  expect(turbo.y).toBeGreaterThanOrEqual(silent.y + silent.height);
 });
 
 test("the dashboard rows keep their proportions at the startup window size", async () => {
