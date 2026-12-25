@@ -87,8 +87,8 @@ NOTICE 里记了 SHA-256）。两者编译时嵌进 exe；设置页的「CPU 功
 - 托盘：窗口隐藏后托盘图标单击恢复、右键菜单「显示 / 退出」
 - 壳层：左侧栏底部固定「设置」（替代原来的 EC 状态点），右上角是 HUD 图标，点开是
   模式 / CPU / GPU / 风扇 / 电量 的悬浮面板
-- 性能档位顺序统一为 Silent → Balanced → Turbo → Custom（总览页与性能页）
-- 全部用户文案走 `locales/`，源码里只有英文 key
+- 性能档位 Silent → Balanced → Turbo → Custom（总览页与性能页）
+- i18n支持 `locales/`
 
 未实现（原版有）：
 
@@ -96,11 +96,11 @@ NOTICE 里记了 SHA-256）。两者编译时嵌进 exe；设置页的「CPU 功
 - 风扇曲线编辑器：本机 EC 窗口里没有曲线表，也没有占空比写入口
   （`0xB20`/`0xC83C` 读回 `0xFF`），原因与实测数据见 `AGENTS.md`；原版在本机型走厂商 GCU 服务
 - 液冷（外接水冷机）、厂商硬件校色开关（走 GCU）、电池保养策略
-- 快捷键与托盘、悬浮窗、开机自启、自动更新、社区曲线
+- 悬浮窗、社区曲线
 
 ## 构建与运行
 
-需要 nsh 0.11 与 .NET 无关；Windows 10/11 x64。
+需要 nsh (https://nsh.dev)
 
 ```bash
 nsh check ui                 # Rust + TSX 类型检查
@@ -109,7 +109,7 @@ nsh run ui                   # 真实窗口
 nsh package ui --target windows
 ```
 
-也可以直接跑 Rust 二进制（不经 nsh）：
+直接cargo构建：
 
 ```bash
 cargo run --manifest-path ui/Cargo.toml
