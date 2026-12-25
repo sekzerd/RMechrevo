@@ -2,12 +2,20 @@
 
 A Rust port of the MECHREVO (机械革命) laptop control console
 
+## Screenshots
+
+| Dark | Light |
+| ---- | ----- |
+| ![Dashboard (dark)](images/dark_1.png) | ![Dashboard (light)](images/light_1.png) |
+| ![Lighting (dark)](images/dark_4.png) | ![Performance (light)](images/light_2.png) |
+
 ## Layout
 
 ```
 RMechrevo/
 ├─ Cargo.toml              workspace (crates/*, ui excluded)
 ├─ .cargo/config.toml      release size profile (nsh runs cargo at the repo root)
+├─ images/                 README screenshots (dark / light)
 ├─ crates/
 │  ├─ rm-types/            data model: Telemetry / PerfMode / PowerLimits / BatteryState / DisplayState
 │  └─ rm-core/             Windows backend:

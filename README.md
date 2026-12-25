@@ -2,12 +2,20 @@
 
 机械革命笔记本控制台的 Rust 版
 
+## 截图
+
+| 深色 | 浅色 |
+| ---- | ---- |
+| ![总览（深色）](images/dark_1.png) | ![总览（浅色）](images/light_1.png) |
+| ![灯效（深色）](images/dark_4.png) | ![性能（浅色）](images/light_2.png) |
+
 ## 目录
 
 ```
 RMechrevo/
 ├─ Cargo.toml              workspace（crates/*，排除 ui）
 ├─ .cargo/config.toml      release 体积配置（nsh 打包时在仓库根跑 cargo）
+├─ images/                 README 截图（深色 / 浅色）
 ├─ crates/
 │  ├─ rm-types/            数据模型：Telemetry / PerfMode / PowerLimits / BatteryState / DisplayState
 │  └─ rm-core/             Windows 后端：
