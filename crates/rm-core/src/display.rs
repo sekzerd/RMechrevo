@@ -1,17 +1,132 @@
 //! The panel: resolution and refresh rate through the display settings API,
-//! brightness through the monitor's own DDC interface.
+//! brightness through the video power setting — the value the Windows slider
+//! and the brightness keys drive, `powercfg`'s `SUB_VIDEO` /
+//! `VIDEONORMALLEVEL` — with the monitor's DDC interface as the fallback for a
+//! panel that has no such setting.
+
+use std::ffi::c_void;
 
 use rm_types::{DisplayState, Failure, Result};
 use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, PHYSICAL_MONITOR, SetMonitorBrightness,
 };
-use windows::Win32::Foundation::POINT;
+use windows::Win32::Foundation::{HLOCAL, LocalFree, POINT};
 use windows::Win32::Graphics::Gdi::{
     CDS_TYPE, ChangeDisplaySettingsW, DEVMODEW, DISP_CHANGE_SUCCESSFUL, DM_DISPLAYFREQUENCY,
     ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE, EnumDisplaySettingsW, HMONITOR,
     MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint,
 };
+use windows::Win32::System::Power::{
+    GetSystemPowerStatus, PowerGetActiveScheme, PowerReadACValueIndex, PowerReadDCValueIndex,
+    PowerSetActiveScheme, PowerWriteACValueIndex, PowerWriteDCValueIndex, SYSTEM_POWER_STATUS,
+};
+use windows::core::GUID;
+
+/// The display subgroup (`SUB_VIDEO`) and its brightness setting
+/// (`VIDEONORMALLEVEL`, 0..=100 %): what the Windows brightness slider writes.
+const VIDEO_SUBGROUP: GUID = GUID::from_u128(0x7516b95f_f776_4464_8c53_06167f40cc99);
+const VIDEO_BRIGHTNESS: GUID = GUID::from_u128(0xaded5e82_b909_4619_9949_f5d71dac0bcb);
+
+/// The active power scheme, taken from the GUID the API allocates.
+fn active_scheme() -> Option<GUID> {
+    unsafe {
+        let mut scheme: *mut GUID = std::ptr::null_mut();
+        if PowerGetActiveScheme(None, &mut scheme).ok().is_err() || scheme.is_null() {
+            return None;
+        }
+        let value = *scheme;
+        let _ = LocalFree(Some(HLOCAL(scheme as *mut c_void)));
+        Some(value)
+    }
+}
+
+/// Whether the machine is on the mains, which decides AC or DC brightness.
+fn on_mains() -> bool {
+    let mut status = SYSTEM_POWER_STATUS::default();
+    unsafe {
+        if GetSystemPowerStatus(&mut status).is_err() {
+            return true;
+        }
+    }
+    status.ACLineStatus == 1
+}
+
+/// The panel brightness from the video power setting, in percent.
+fn scheme_brightness() -> Option<u32> {
+    let scheme = active_scheme()?;
+    let mut ac = 0u32;
+    let mut dc = 0u32;
+    unsafe {
+        if PowerReadACValueIndex(
+            None,
+            Some(&scheme),
+            Some(&VIDEO_SUBGROUP),
+            Some(&VIDEO_BRIGHTNESS),
+            &mut ac,
+        )
+        .ok()
+        .is_err()
+        {
+            return None;
+        }
+        let _ = PowerReadDCValueIndex(
+            None,
+            Some(&scheme),
+            Some(&VIDEO_SUBGROUP),
+            Some(&VIDEO_BRIGHTNESS),
+            &mut dc,
+        );
+    }
+    let value = if on_mains() { ac } else { dc };
+    (value <= 100).then_some(value)
+}
+
+/// Sets the panel brightness through the video power setting. `None` when this
+/// machine has no such setting, so the caller can try the monitor's DDC.
+fn set_scheme_brightness(percent: u32) -> Option<Result<()>> {
+    let scheme = active_scheme()?;
+    let value = percent.min(100);
+    let (ac, dc, applied) = unsafe {
+        let ac = PowerWriteACValueIndex(
+            None,
+            &scheme,
+            Some(&VIDEO_SUBGROUP),
+            Some(&VIDEO_BRIGHTNESS),
+            value,
+        )
+        .ok()
+        .is_ok();
+        // The DC write reports its error as a plain code, not a `Result`.
+        let dc = PowerWriteDCValueIndex(
+            None,
+            &scheme,
+            Some(&VIDEO_SUBGROUP),
+            Some(&VIDEO_BRIGHTNESS),
+            value,
+        ) == 0;
+        // The scheme has to be re-activated for the driver to take the value.
+        let applied = PowerSetActiveScheme(None, Some(&scheme)).ok().is_ok();
+        (ac, dc, applied)
+    };
+    if !ac && !dc {
+        return Some(Err(Failure::new(
+            "The power scheme refused the brightness change",
+        )));
+    }
+    if !applied {
+        return Some(Err(Failure::new("Activating the power scheme failed")));
+    }
+    // Read it back: the setting, not our request, has to reach the value.
+    match scheme_brightness() {
+        Some(actual) if actual == value => Some(Ok(())),
+        Some(actual) => Some(Err(Failure::with_args(
+            "The panel kept %{0} % instead of %{1} %",
+            vec![actual.to_string(), value.to_string()],
+        ))),
+        None => Some(Err(Failure::new("Reading the brightness back failed"))),
+    }
+}
 
 fn current_mode() -> Option<DEVMODEW> {
     let mut mode = DEVMODEW {
@@ -78,11 +193,14 @@ fn brightness_range(monitor: &PHYSICAL_MONITOR) -> Option<(u32, u32, u32)> {
     (max > min).then_some((min, current, max))
 }
 
-/// Brightness as a percentage, when the panel exposes it.
+/// Brightness as a percentage: the video power setting first — the value the
+/// Windows slider shows — then the monitor's DDC interface.
 pub fn brightness() -> Option<u32> {
-    with_primary_monitor(brightness_range)
-        .flatten()
-        .map(|(min, current, max)| ((current.saturating_sub(min)) * 100 / (max - min)).min(100))
+    scheme_brightness().or_else(|| {
+        with_primary_monitor(brightness_range)
+            .flatten()
+            .map(|(min, current, max)| ((current.saturating_sub(min)) * 100 / (max - min)).min(100))
+    })
 }
 
 /// Reads the current display mode and what it can switch to.
@@ -122,9 +240,13 @@ pub fn set_rate(rate: u32) -> Result<()> {
     }
 }
 
-/// Sets panel brightness from a percentage.
+/// Sets panel brightness from a percentage: the video power setting first — the
+/// Windows slider follows it — then the monitor's DDC interface.
 pub fn set_brightness(percent: u32) -> Result<()> {
     let percent = percent.min(100);
+    if let Some(applied) = set_scheme_brightness(percent) {
+        return applied;
+    }
     let applied = with_primary_monitor(|monitor| {
         let (min, _, max) = brightness_range(monitor)?;
         let value = min + (max - min) * percent / 100;
@@ -155,5 +277,20 @@ mod tests {
             state.rates,
             state.rate
         );
+    }
+
+    /// The video power setting is the channel: it has to report a percentage,
+    /// and the write has to be read back.
+    #[test]
+    fn brightness_round_trips_through_the_video_setting() {
+        let Some(before) = super::brightness() else {
+            eprintln!("no video brightness setting on this machine; skipping");
+            return;
+        };
+        assert!(before <= 100, "brightness read {before} %");
+        // Writing the value it already has changes nothing, and proves the
+        // write path reaches the setting.
+        super::set_brightness(before).expect("writing the current brightness back failed");
+        assert_eq!(super::brightness(), Some(before));
     }
 }

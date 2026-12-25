@@ -158,81 +158,139 @@ pub fn title_bar_view() -> impl IntoElement {
                     if hud_open() { p.accent } else { p.muted }
                 })),
         )
+        .child(theme_toggle())
+}
+
+/// The light/dark switch in the title bar: the glyph names where the press
+/// takes the interface, and the tooltip says the same in words.
+fn theme_toggle() -> impl IntoElement {
+    view()
+        .role(AccessibilityRole::Button)
+        .test_id("theme-toggle")
+        .label(theme_toggle_label)
+        .tooltip(hint(theme_toggle_label))
+        .window_drag(false)
+        .w(px(32.0))
+        .h(px(32.0))
+        .rounded(px(8.0))
+        .items_center()
+        .justify_center()
+        .bg(transparent_black())
+        .motion(140.0)
+        .hover(|s| s.bg(move || ui().hover))
+        .on_press(crate::settings::toggle_theme)
+        .child(icon(theme_glyph, 16.0, move |p| p.muted))
+}
+
+fn theme_glyph() -> SharedString {
+    if ui().dark {
+        SharedString::from(glyph::SUN)
+    } else {
+        SharedString::from(glyph::MOON)
+    }
+}
+
+fn theme_toggle_label() -> String {
+    tr(if ui().dark {
+        "Light theme"
+    } else {
+        "Dark theme"
+    })
 }
 
 /// The HUD: a compact panel with the numbers worth watching, over the page
-/// while the HUD icon is on. Pressing it puts it away again.
+/// while the HUD icon is on. Pressing anywhere outside it puts it away again.
 pub fn hud_layer() -> impl IntoElement {
     when(hud_open, move || {
         view()
-            .role(AccessibilityRole::Button)
-            .test_id("hud-panel")
-            .label(move || tr("HUD"))
-            .on_press(hud_toggle)
             .absolute()
-            .top(px(58.0))
-            .right(px(14.0))
-            .w(px(232.0))
-            .p(px(12.0))
-            .rounded(px(12.0))
-            .bg(move || ui().card)
-            .border_1()
-            .border_color(move || ui().border)
-            .shadow([BoxShadow {
-                offset_y: px(6.0),
-                blur: px(18.0),
-                color: crate::theme::rgb_hex(0x000000).opacity(0.22).into(),
-                ..BoxShadow::default()
-            }])
-            .flex_col()
-            .gap(px(6.0))
-            .child(hud_row(
-                move || tr("Mode"),
-                move || crate::state::mode_name(crate::state::mode().get()),
-            ))
-            .child(hud_row(
-                move || tr("CPU"),
-                move || {
-                    let sample = crate::state::sample().get();
-                    format!(
-                        "{} · {:.0} %",
-                        crate::format::temperature(sample.cpu_temp),
-                        sample.cpu_load
-                    )
-                },
-            ))
-            .child(hud_row(
-                move || tr("GPU"),
-                move || {
-                    let sample = crate::state::sample().get();
-                    format!(
-                        "{} · {:.0} %",
-                        crate::format::temperature(sample.gpu_temp),
-                        sample.gpu_load.unwrap_or(0.0)
-                    )
-                },
-            ))
-            .child(hud_row(
-                move || tr("Fans"),
-                move || {
-                    let fans = crate::state::sample().get().fans.clone();
-                    format!(
-                        "{} · {}",
-                        crate::format::rpm(fans.cpu),
-                        crate::format::duty(fans.cpu_duty)
-                    )
-                },
-            ))
-            .child(hud_row(
-                move || tr("Battery"),
-                move || {
-                    let battery = crate::state::sample().get().battery.clone();
-                    battery
-                        .percent
-                        .map(|percent| format!("{percent} %"))
-                        .unwrap_or_else(|| "—".to_owned())
-                },
-            ))
+            .left(px(0.0))
+            .top(px(0.0))
+            .right(px(0.0))
+            .bottom(px(0.0))
+            // A press that misses the panel lands here: a click anywhere else
+            // closes the HUD.
+            .child(
+                view()
+                    .absolute()
+                    .left(px(0.0))
+                    .top(px(0.0))
+                    .right(px(0.0))
+                    .bottom(px(0.0))
+                    .test_id("hud-backdrop")
+                    .on_press(hud_toggle),
+            )
+            .child(
+                view()
+                    .role(AccessibilityRole::Button)
+                    .test_id("hud-panel")
+                    .label(move || tr("HUD"))
+                    .on_press(hud_toggle)
+                    .absolute()
+                    .top(px(58.0))
+                    .right(px(14.0))
+                    .w(px(232.0))
+                    .p(px(12.0))
+                    .rounded(px(12.0))
+                    .bg(move || ui().card)
+                    .border_1()
+                    .border_color(move || ui().border)
+                    .shadow([BoxShadow {
+                        offset_y: px(6.0),
+                        blur: px(18.0),
+                        color: crate::theme::rgb_hex(0x000000).opacity(0.22).into(),
+                        ..BoxShadow::default()
+                    }])
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(hud_row(
+                        move || tr("Mode"),
+                        move || crate::state::mode_name(crate::state::mode().get()),
+                    ))
+                    .child(hud_row(
+                        move || tr("CPU"),
+                        move || {
+                            let sample = crate::state::sample().get();
+                            format!(
+                                "{} · {:.0} %",
+                                crate::format::temperature(sample.cpu_temp),
+                                sample.cpu_load
+                            )
+                        },
+                    ))
+                    .child(hud_row(
+                        move || tr("GPU"),
+                        move || {
+                            let sample = crate::state::sample().get();
+                            format!(
+                                "{} · {:.0} %",
+                                crate::format::temperature(sample.gpu_temp),
+                                sample.gpu_load.unwrap_or(0.0)
+                            )
+                        },
+                    ))
+                    .child(hud_row(
+                        move || tr("Fans"),
+                        move || {
+                            let fans = crate::state::sample().get().fans.clone();
+                            format!(
+                                "{} · {}",
+                                crate::format::rpm(fans.cpu),
+                                crate::format::duty(fans.cpu_duty)
+                            )
+                        },
+                    ))
+                    .child(hud_row(
+                        move || tr("Battery"),
+                        move || {
+                            let battery = crate::state::sample().get().battery.clone();
+                            battery
+                                .percent
+                                .map(|percent| format!("{percent} %"))
+                                .unwrap_or_else(|| "—".to_owned())
+                        },
+                    )),
+            )
     })
 }
 

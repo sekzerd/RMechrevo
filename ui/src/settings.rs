@@ -162,6 +162,15 @@ pub fn change(f: impl FnOnce(&mut Settings)) {
     update(next);
 }
 
+/// Switches between the light and the dark theme in one press, from whichever
+/// of the two the interface is drawn in now.
+pub fn toggle_theme() {
+    let dark = theme::ui().dark;
+    change(|settings| {
+        settings.appearance = if dark { "light" } else { "dark" }.to_owned();
+    });
+}
+
 /// Applies every setting to the live app.
 pub fn apply(settings: &Settings) {
     nsh_core::prelude::set_color_scheme(match settings.appearance.as_str() {

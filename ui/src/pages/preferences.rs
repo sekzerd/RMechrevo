@@ -10,46 +10,42 @@ use crate::state::{self, ComboKind, ec_ready};
 use crate::theme::{MotionStyle, THEME_COLORS, Weight, is_theme_color, ui, ui_text, wash};
 use crate::ui::{button, card, combo, page_heading, segment, stat_row, toggle};
 
+/// A settings row: its label on the left, its control against the card's right
+/// edge, so no blank strip is left beside the controls.
+fn row(label: impl IntoReactive<SharedString>, control: impl IntoElement) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(12.0))
+        .child(
+            ui_text(label, 12.0, Weight::Body, |p| p.muted)
+                .w(px(140.0))
+                .flex_shrink_0(),
+        )
+        .child(view().flex_1())
+        .child(control)
+}
+
 fn appearance_card() -> impl IntoElement {
     card(
         move || tr("Appearance"),
         view()
             .flex_col()
             .gap(px(10.0))
-            .child(
+            .child(row(
+                move || tr("Theme"),
+                combo(ComboKind::Appearance, "appearance-select"),
+            ))
+            .child(row(
+                move || tr("Zoom"),
+                combo(ComboKind::Zoom, "zoom-select"),
+            ))
+            .child(row(
+                move || tr("Accent color"),
                 view()
                     .flex_row()
                     .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        ui_text(move || tr("Theme"), 12.0, Weight::Body, |p| p.muted)
-                            .w(px(140.0))
-                            .flex_shrink_0(),
-                    )
-                    .child(combo(ComboKind::Appearance, "appearance-select")),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        ui_text(move || tr("Zoom"), 12.0, Weight::Body, |p| p.muted)
-                            .w(px(140.0))
-                            .flex_shrink_0(),
-                    )
-                    .child(combo(ComboKind::Zoom, "zoom-select")),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        ui_text(move || tr("Accent color"), 12.0, Weight::Body, |p| p.muted)
-                            .w(px(140.0))
-                            .flex_shrink_0(),
-                    )
+                    .gap(px(8.0))
                     .children(THEME_COLORS.iter().map(|option| {
                         let slug = option.slug;
                         view()
@@ -88,28 +84,17 @@ fn appearance_card() -> impl IntoElement {
                             })
                             .motion(140.0)
                     })),
-            ),
+            )),
     )
 }
 
 fn language_card() -> impl IntoElement {
     card(
         move || tr("Language"),
-        view()
-            .flex_row()
-            .items_center()
-            .gap(px(12.0))
-            .child(
-                ui_text(
-                    move || tr("Interface language"),
-                    12.0,
-                    Weight::Body,
-                    |p| p.muted,
-                )
-                .w(px(140.0))
-                .flex_shrink_0(),
-            )
-            .child(combo(ComboKind::Language, "language-select")),
+        row(
+            move || tr("Interface language"),
+            combo(ComboKind::Language, "language-select"),
+        ),
     )
 }
 
@@ -119,38 +104,19 @@ fn behavior_card() -> impl IntoElement {
         view()
             .flex_col()
             .gap(px(12.0))
-            .child(
+            .child(row(
+                move || tr("Animations"),
+                toggle(
+                    move || settings().get().animations,
+                    move || settings::change(|settings| settings.animations = !settings.animations),
+                ),
+            ))
+            .child(row(
+                move || tr("Sampling interval"),
                 view()
                     .flex_row()
                     .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        ui_text(move || tr("Animations"), 12.0, Weight::Body, |p| p.text)
-                            .w(px(140.0))
-                            .flex_shrink_0(),
-                    )
-                    .child(toggle(
-                        move || settings().get().animations,
-                        move || {
-                            settings::change(|settings| settings.animations = !settings.animations)
-                        },
-                    )),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        ui_text(
-                            move || tr("Sampling interval"),
-                            12.0,
-                            Weight::Body,
-                            |p| p.text,
-                        )
-                        .w(px(140.0))
-                        .flex_shrink_0(),
-                    )
+                    .gap(px(6.0))
                     .child(segment(
                         || "0.5 s".to_owned(),
                         || settings().get().interval == 500,
@@ -166,7 +132,7 @@ fn behavior_card() -> impl IntoElement {
                         || settings().get().interval == 2000,
                         || settings::change(|settings| settings.interval = 2000),
                     )),
-            ),
+            )),
     )
 }
 
@@ -176,18 +142,10 @@ fn window_card() -> impl IntoElement {
         view()
             .flex_col()
             .gap(px(12.0))
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        ui_text(move || tr("Close button"), 12.0, Weight::Body, |p| p.muted)
-                            .w(px(140.0))
-                            .flex_shrink_0(),
-                    )
-                    .child(combo(ComboKind::CloseAction, "close-select")),
-            )
+            .child(row(
+                move || tr("Close button"),
+                combo(ComboKind::CloseAction, "close-select"),
+            ))
             .child(
                 view()
                     .flex_row()
@@ -271,13 +229,13 @@ fn updates_card() -> impl IntoElement {
                     .flex_row()
                     .items_center()
                     .gap(px(12.0))
+                    .child(view().flex_1())
                     .child(button(
                         move || tr("Check for updates"),
                         false,
                         move || !state::update_checking(),
                         state::check_for_updates,
-                    ))
-                    .child(view().flex_1()),
+                    )),
             )
             .child(
                 ui_text(

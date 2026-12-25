@@ -34,9 +34,17 @@ pub mod glyph {
     pub const WARNING: &str = "\u{E7BA}";
     pub const MINUS: &str = "\u{E738}";
     pub const PLUS: &str = "\u{E710}";
+    /// A sun: the theme is dark, so the press goes to the light one.
+    pub const SUN: &str = "\u{E706}";
+    /// A moon: the theme is light, so the press goes to the dark one.
+    pub const MOON: &str = "\u{E708}";
 }
 
-pub fn icon(glyph: &'static str, size: f32, color: impl Fn(&Palette) -> Hsla + 'static) -> Text {
+pub fn icon(
+    glyph: impl IntoReactive<SharedString>,
+    size: f32,
+    color: impl Fn(&Palette) -> Hsla + 'static,
+) -> Text {
     text(glyph).style_with(move |s| {
         s.font_family(SharedString::from(crate::theme::FONT_ICON))
             .text_size(px(size))

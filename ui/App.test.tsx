@@ -84,6 +84,70 @@ test("the HUD icon opens and closes the panel", async () => {
   expect(app.texts()).not.toContain("Mode");
 });
 
+test("a press outside the HUD puts it away and reaches the page", async () => {
+  const app = await open(".", window);
+  await app.press("id:hud-toggle");
+  expect(app.texts()).toContain("Mode");
+  // The backdrop covers the page: a press that misses the panel closes it.
+  await app.press("id:hud-backdrop");
+  expect(app.texts()).not.toContain("Mode");
+  await app.press("id:rail-display");
+  expect(app.texts()).toContain("Colour preset");
+});
+
+test("the title bar switches between the light and the dark theme", async () => {
+  const app = await open(".", window);
+  const appearance = () => {
+    const raw = app.storage()["settings"];
+    return (raw ? JSON.parse(raw).appearance : "system") as string;
+  };
+  await app.press("id:theme-toggle");
+  const first = appearance();
+  expect(["light", "dark"]).toContain(first);
+  await app.press("id:theme-toggle");
+  const second = appearance();
+  expect(["light", "dark"]).toContain(second);
+  expect(second).not.toBe(first);
+  // Back to following Windows, so the next run starts from the default.
+  await app.press("id:rail-settings");
+  await app.press("id:appearance-select");
+  await app.press("id:appearance-select-system");
+  expect(appearance()).toBe("system");
+});
+
+test("the settings controls sit against the card's right edge", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-settings");
+  // 24 px of page padding plus 16 px of card padding from the window's edge.
+  const right = window.width - 24 - 16;
+  for (const id of [
+    "appearance-select",
+    "zoom-select",
+    "language-select",
+    "close-select",
+  ]) {
+    const frame = app.layout(`id:${id}`);
+    expect(frame).not.toBeNull();
+    const edge = (frame?.x ?? 0) + (frame?.width ?? 0);
+    expect(edge).toBeGreaterThan(right - 4);
+    expect(edge).toBeLessThanOrEqual(right + 1);
+  }
+});
+
+test("the panel brightness is offered and read", async () => {
+  const app = await open(".", window);
+  await app.press("id:rail-display");
+  const texts = app.texts();
+  // The panel's own driver answers on this machine, so the card offers the
+  // control instead of saying it is missing.
+  expect(texts).not.toContain("This panel does not report a brightness control");
+  expect(texts.some((text) => /^\d+ %$/.test(text))).toBe(true);
+  await app.press("id:rail-dashboard");
+  expect(
+    await waitForText(app, /^\d+ %$/),
+  ).toBe(true);
+});
+
 test("the appearance and language pickers are drop-downs", async () => {
   const app = await open(".", window);
   await app.press("id:rail-settings");

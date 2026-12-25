@@ -1061,6 +1061,12 @@ fn poll_once() {
     if cycling() != running {
         global::<Cycling>().set(Cycling(running));
     }
+    // The panel's brightness, so the dashboard follows a change made with the
+    // Windows slider or the brightness keys too.
+    let brightness = hardware::display::brightness();
+    if display().get().brightness != brightness {
+        display().update(|state| state.brightness = brightness);
+    }
     // The tier's own limits, for the dashboard's power card: switching tiers
     // changes the numbers there, not just the fan table.
     let tier = hardware::perf::tier_limits(mode().get());
