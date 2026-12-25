@@ -15,12 +15,14 @@ pub enum PerfMode {
 }
 
 impl PerfMode {
-    /// The visual index the EC protocol uses: 0 turbo, 1 balanced, 2 silent,
-    /// 3 custom.
+    /// The tier index the EC protocol uses: 0 balanced, 1 turbo, 2 silent,
+    /// 3 custom. This is the numbering the firmware side uses (and the one
+    /// the original console's `visualMode` values are in) — keep it identical,
+    /// or the tier tables get read with balanced and turbo swapped.
     pub fn visual(self) -> u8 {
         match self {
-            PerfMode::Turbo => 0,
-            PerfMode::Balanced => 1,
+            PerfMode::Balanced => 0,
+            PerfMode::Turbo => 1,
             PerfMode::Silent => 2,
             PerfMode::Custom => 3,
         }
@@ -28,8 +30,8 @@ impl PerfMode {
 
     pub fn from_visual(visual: u8) -> Option<Self> {
         Some(match visual {
-            0 => PerfMode::Turbo,
-            1 => PerfMode::Balanced,
+            0 => PerfMode::Balanced,
+            1 => PerfMode::Turbo,
             2 => PerfMode::Silent,
             3 => PerfMode::Custom,
             _ => return None,
@@ -57,10 +59,11 @@ impl PerfMode {
     }
 }
 
-/// Maps a decoded visual index onto a mode (turbo for unknown values, which
-/// is what the firmware reports when neither clamp nor mode bit is set).
+/// Maps a decoded visual index onto a mode. An unknown value falls back to
+/// balanced: that is what the original console decodes when neither the
+/// clamp nibble nor the mode bit marks a tier.
 pub fn mode_from_visual(visual: u8) -> PerfMode {
-    PerfMode::from_visual(visual).unwrap_or(PerfMode::Turbo)
+    PerfMode::from_visual(visual).unwrap_or(PerfMode::Balanced)
 }
 
 /// The CPU power limits the EC is running with, in watts. `None` when the

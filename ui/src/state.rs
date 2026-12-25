@@ -125,6 +125,8 @@ pub fn act(result: Result<()>, ok_message: Option<String>) -> bool {
 /* --------------------------------------------------------------- actions */
 
 /// Switches the EC tier. Choosing Custom also applies the saved custom limits.
+/// On this firmware the bytes are a mirror: the machine's own performance key
+/// is what moves the tier, so the toast says what was actually written.
 pub fn switch_mode(target: PerfMode) {
     let saved = settings().get();
     let applied = act(
@@ -907,6 +909,62 @@ pub fn cooling() -> bool {
     global::<Cooling>().get().0
 }
 
+/// The PawnIO driver as the app can use it right now. Refreshed with the poll
+/// so the settings page can say *why* the CPU power limit is unreachable.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct PawnIo(Option<hardware::pawnio::PawnIoState>);
+
+pub fn pawnio_state() -> Option<hardware::pawnio::PawnIoState> {
+    global::<PawnIo>().get().0
+}
+
+/// Installs the driver behind a UAC prompt and reports what came of it.
+pub fn install_pawnio() {
+    match hardware::pawnio::install() {
+        Ok(true) => {
+            refresh_pawnio();
+            toast(tr("PawnIO installed; the CPU power limits are available now"), false);
+        }
+        Ok(false) => toast(tr("PawnIO installation was cancelled"), true),
+        Err(failure) => toast(tr_args(&failure.key, &failure.args), true),
+    }
+}
+
+fn refresh_pawnio() {
+    let state = hardware::pawnio::state();
+    if global::<PawnIo>().get().0 != Some(state) {
+        global::<PawnIo>().set(PawnIo(Some(state)));
+    }
+}
+
+/// One line for the settings card saying what the driver can do right now.
+pub fn pawnio_note() -> String {
+    match pawnio_state() {
+        None => tr("Checking"),
+        Some(hardware::pawnio::PawnIoState::Ready) => {
+            tr("Running: the CPU power limits can be read and written")
+        }
+        Some(hardware::pawnio::PawnIoState::NotInstalled) => {
+            tr("Not installed: the CPU power limit needs this driver")
+        }
+        Some(hardware::pawnio::PawnIoState::AccessDenied) => {
+            tr("Installed, but this app must run as administrator to use it")
+        }
+        Some(hardware::pawnio::PawnIoState::ModuleRefused) => {
+            tr("The driver refused the MSR module")
+        }
+    }
+}
+
+/// The install button's label: installing and reinstalling are the same run.
+pub fn pawnio_install_label() -> String {
+    if pawnio_state() == Some(hardware::pawnio::PawnIoState::NotInstalled) {
+        tr("Install PawnIO")
+    } else {
+        tr("Reinstall PawnIO")
+    }
+}
+
 /// A charge ceiling the user is editing but has not applied yet; `0` follows
 /// the value the EC reports.
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -950,12 +1008,20 @@ fn poll_once() {
     if cycling() != running {
         global::<Cycling>().set(Cycling(running));
     }
+    refresh_pawnio();
 }
 
 /// Starts the sampling loop: once from a task (not from the render pass,
 /// which would restart the graph), then every interval from Settings.
 pub fn start_polling() {
     spawn(async move {
+        // The firmware only switches tiers on its own performance key while
+        // the AP-present bit is clear; hand it back before anything else.
+        match hardware::perf::release_mode_key() {
+            Ok(true) => toast(tr("Performance key handed back to the firmware"), false),
+            Ok(false) => {}
+            Err(failure) => toast(tr_args(&failure.key, &failure.args), true),
+        }
         poll_once();
         refresh_display();
         refresh_colour_profile();

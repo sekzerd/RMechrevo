@@ -1,0 +1,28 @@
+LMechrevo.IntelMSR.bin
+=====================
+
+This file is the PawnIO IntelMSR module, redistributed with RMechrevo as a plain
+asset (embedded into the executable at build time).
+
+Upstream : https://github.com/namazso/PawnIO.Modules
+Licence  : GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later)
+Copyright: (C) 2023 namazso <admin@namazso.eu>
+Module source: IntelMSR.p in the upstream repository, at tag 0.2.11 (the tag this
+               binary was built from).
+
+This copy is unmodified. SHA-256 of this file:
+  D6ED85D65AB17A22F813EF98207D6D537155EE2DED5976A21CB48413C9B92E5F
+
+Interface exposed by the module (verbatim from upstream IntelMSR.p):
+  ioctl_read_msr  (in: index ; out: value)       -- rdmsr
+  ioctl_write_msr (in: index, value)             -- wrmsr
+
+The caller must have the PawnIO driver installed and running; the driver is
+GPL-2.0 and is NOT redistributed with RMechrevo. `Install-PawnIO.ps1` next to
+this file downloads a pinned upstream release, verifies its SHA-256 and its
+Authenticode signature, and installs it silently.
+
+MSR 0x610 (MSR_PKG_POWER_LIMIT) layout used by `crates/rm-core/src/pawnio.rs`:
+  bits  0..14  PL1 in 1/8 W, bit 15 PL1 enable, bits 17..23 PL1 time window
+  bits 32..46  PL2 in 1/8 W, bit 47 PL2 enable, bits 49..55 PL2 time window
+  bit  63      lock (write-protected by firmware, writes are refused)

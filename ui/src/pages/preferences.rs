@@ -291,6 +291,39 @@ fn updates_card() -> impl IntoElement {
     )
 }
 
+fn pawnio_card() -> impl IntoElement {
+    card(
+        move || tr("CPU power limit driver"),
+        view()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                ui_text(state::pawnio_note, 12.0, Weight::Body, |p| p.muted).number_of_lines(2),
+            )
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        ui_text(
+                            move || tr("PawnIO is downloaded from its own release page and verified before it is installed"),
+                            11.0,
+                            Weight::Body,
+                            |p| p.muted,
+                        ),
+                    )
+                    .child(view().flex_1())
+                    .child(button(
+                        state::pawnio_install_label,
+                        true,
+                        true,
+                        state::install_pawnio,
+                    )),
+            ),
+    )
+}
+
 pub fn content() -> impl IntoElement {
     scroll()
         .flex_1()
@@ -316,6 +349,7 @@ pub fn content() -> impl IntoElement {
                 .child(appearance_card())
                 .child(language_card())
                 .child(behavior_card())
+                .child(pawnio_card())
                 .child(window_card())
                 .child(updates_card())
                 .child(about_card())

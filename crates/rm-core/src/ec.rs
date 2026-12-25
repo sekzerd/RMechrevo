@@ -170,8 +170,8 @@ mod tests {
             return;
         };
         // A real machine reports a plausible wattage, not the 0xFF padding an
-        // unmapped address answers with.
-        assert!(pl1 > 0 && pl1 < 250, "PL1 register read {pl1} W");
+        // unmapped address answers with; 0 means the slot is not configured.
+        assert!(pl1 < 250, "PL1 register read {pl1} W");
         assert!(read_byte(0x784).is_some());
     }
 

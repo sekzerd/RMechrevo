@@ -16,6 +16,7 @@ pub mod keyboard;
 pub mod limits;
 pub mod machine;
 pub mod nvapi_oc;
+pub mod pawnio;
 pub mod perf;
 pub mod telemetry;
 

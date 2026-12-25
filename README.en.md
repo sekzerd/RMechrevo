@@ -41,15 +41,28 @@ driver instead of shipping a kernel component:
 both fans, charge ceiling, thermal zone, NVIDIA telemetry, display modes); the
 only write is a no-op write of the current value.
 
-A tier is not one enum but four registers (the table is in
+A tier is not one enum but several registers (the table is in
 `crates/rm-core/src/perf.rs`), written in order and read back:
 
-| tier     | mode 0x7AB | trigger 0x767 | fan clamp 0x751 | turbo 0x45B |
-| -------- | ---------- | ------------- | --------------- | ----------- |
-| silent   | 0x00       | 0x28          | 0xA0            | 1           |
-| balanced | 0x10       | 0x20          | 0x10            | 0           |
-| turbo    | 0x00       | 0x20          | 0x00            | 0           |
-| custom   | 0x10       | 0x20          | 0x10            | 0           |
+| tier     | mode 0x7AB | trigger 0x767 | clamp 0x751 | ramp 0x787 | turbo 0x45B |
+| -------- | ---------- | ------------- | ----------- | ---------- | ----------- |
+| balanced | 0x00       | 0x20          | 0x20        | 0x83       | 0           |
+| turbo    | 0x10       | 0x20          | 0x30        | 0x00       | 0           |
+| silent   | 0x00       | 0x28          | 0xA0        | 0x83       | 1           |
+| custom   | 0x10       | 0x20          | 0x30        | 0x81       | 0           |
+
+Those three clamp values are the ones the firmware writes for itself (`0x30`
+performance, `0x20` standard, `0xA0` quiet); bit 4 of `0x7AB` is the mode lamp.
+Measured with the same 24-thread load on an elevated process: `0x20` runs the
+CPU fan at 49 %, `0x30` at 75 % — the firmware's fan table follows the write.
+The power limit does not: it is `MSR 0x610`, reachable through PawnIO only.
+
+PawnIO lives in `assets/PawnIO/`: the installer script (download, SHA-256 and
+signature check; the GPL-2.0 driver itself is not redistributed) and the
+`LMechrevo.IntelMSR.bin` module (LGPL-2.1-or-later, redistributed, SHA-256 in the
+NOTICE). Both are embedded into the executable; the settings page shows the
+driver state and installs it. The driver's device allows Administrators only, so
+MSR access needs the app to run elevated.
 
 Bits the tier does not own (keyboard brightness in `0x7AB`, its enable bit,
 the trigger's shortcut bits, strong cooling in the clamp) are preserved.

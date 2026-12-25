@@ -102,7 +102,15 @@ fmt / clippy / cargo test（硬件测试没有 EC 时会自己跳过）。
 
 - `probe_sample.rs` 打印一次真实采样，`probe_display.rs` 打印显示枚举，
   `probe_keyboard.rs` 打印键盘灯寄存器与解码结果，`probe_graphics.rs` 打印显卡路线、
-  偏移范围、gamma 状态与 ICC 配置（都只读）。
+  偏移范围、gamma 状态与 ICC 配置（都只读）；`probe_mode.rs` 打印档位寄存器
+  （`0x7AB/0x767/0x751/0x787/0x45B/0x706/0x7A5/0x741/0x463`）、三套档位功耗默认值与解码
+  （只读）。
+- `mode_roundtrip.rs`：切平衡 → 切狂暴 → 把原始字节写回（会动硬件，跑完自己还原）。
+- `firmware_tier_probe.rs`：按固件自己的 clamp 值（`0x30/0x20/0xA0`）逐个加载测吞吐与风扇，
+  用来证明"写这些字节不切档"（会写 clamp，跑完还原）。
+- `tier_watch.rs`：只读监听整个 EC 窗口的寄存器变化 —— 按机身性能键时用它抓固件自己的切档
+  编码（参数 = 监听秒数）。
+- `tier_register_diff.rs`：逐档切一遍再 diff 整个窗口，看固件对我们写的字节有没有反应。
 - `keyboard_roundtrip.rs`：常亮 / 呼吸 / 彩虹 / 关灯 / 轮播，然后把原始寄存器写回。
 - `graphics_roundtrip.rs`：显卡路线写回原值、频率偏移 +50/+100 再归零、色彩预设再还原
   （要提权：`elevate.py cmd.exe "/c <bat>"`）。
@@ -161,6 +169,87 @@ fmt / clippy / cargo test（硬件测试没有 EC 时会自己跳过）。
 
 结论：风扇曲线要么接厂商 GCU 服务（TCP 13688），要么等一条能写 `0xB20`/`0xC83C` 的通道
 （PawnIO 端口 I/O）再实现手动接管。⛔ 不要在本机往 `0xF00` 或 `0x743..` 盲写占空比。
+
+## 性能档位（EC 直写 / 固件持有）
+
+`crates/rm-core/src/perf.rs`，对照原版 `GcuEcExperimental.TryApplyMode`
+（`MechrevoService.SwitchMode` 在 GCU 不在位时走它）。一档 = 几个字节：
+
+| 档位   | mode `0x7AB` | trigger `0x767` | clamp `0x751` | ramp `0x787` | turbo `0x45B` |
+| ------ | ------------ | --------------- | ------------- | ------------ | ------------- |
+| 平衡   | `0x00`       | `0x20`          | `0x20`        | `0x83`       | `0`           |
+| 狂暴   | `0x10`       | `0x20`          | `0x30`        | `0x00`       | `0`           |
+| 静音   | `0x00`       | `0x28`          | `0xA0`        | `0x83`       | `1`           |
+| 自定义 | `0x10`       | `0x20`          | `0x30`        | `0x81`       | `0`           |
+
+- **clamp 的三个值来自固件本身**：按机身性能/风扇键时固件把 `0x751` 依次写成
+  `0x30`（性能）/ `0x20`（标准）/ `0xA0`（节能），静音那一档还顺带改 `0x463`
+  （`0x05`→`0x14`）和 `0x7CC` bit7（`0x81`→`0x01`）。**`0x7AB`/`0x767`/`0x787`
+  固件一次都没碰过** —— `0x7AB` bit4 只是模式灯。
+  （原版 C# 写的是 `0x10`/`0x00`/`0xA0`，那不是这块板子的编码，见下条。）
+- ⛔ **软件写这些字节不切档**：本机实测（`examples/firmware_tier_probe.rs`）把固件自己
+  用的三个 clamp 值、加不加 trigger 脉冲、连 `0x463`/`0x7CC` 一起照抄，满载吞吐都在
+  6241–6442 / 风扇 25–41% 的同一区间；功耗槽 `0x783..0x785` 写 45 vs 140 也一样。
+  `0x751` 是固件维护给系统看的**镜像**：写它最多改模式灯，真档位在固件内部。
+- ✅ **真档位只认机身性能键**：`0x741`（1857）bit0 = AP 存在位。置 1 时固件不再自己消化
+  按键、只上报 ACPI 事件 —— 没有程序监听时这个键就是死的（本机曾处于这个状态）。
+  `perf::release_mode_key()` 在启动时把它清 0，键就交还固件；这是本机唯一真正切档的路。
+  对照原版 `GcuEcExperimental.RestoreApBit`。
+- 回读判定以 clamp 整字节为准（`0x30`/`0x20`/`0xA0`），不要只看高半字节：`0x30` 与
+  `0x20` 高半字节相同，按半字节解码会把标准档读成性能档。mode bit4 只做兜底。
+- `0x7AB` 高三位（键盘/Logo 亮度档）与 bit0（Logo 使能）保留；clamp bit6 是强冷，切档
+  只读-改-写保留它。
+- 内置档不写功耗槽（`0x783..0x785` 只属自定义档），档位功耗由固件自己决定。
+- 原版进入自定义时 `0x706` 写 `0x41` 是在 trigger **之后**；这里目前的写法是在 trigger
+  之前先写一次，若自定义档行为异常，先对回这个顺序。
+- 要让软件也能改功耗，只剩两条路：PawnIO + `LMechrevo.IntelMSR.bin` 直接写 MSR `0x610`
+  （原版 `PawnIO/IntelMsrPowerLimit.cs`；本机没装 PawnIO，所以原版也写不了，日志那句
+  "本机：PL1/PL2 不可调" 就是这么来的），或者走 EC 命令口（`0x6C/0x68` 或 ACPI 方法），
+  后者还没摸到入口。
+
+## PawnIO / CPU 功耗墙（MSR 0x610）
+
+资产在 `assets/PawnIO/`，编译时用 `include_bytes!`/`include_str!` 嵌进 exe（单文件发布不受影响）：
+
+- `LMechrevo.IntelMSR.bin` — PawnIO.Modules 的 IntelMSR 模块（LGPL-2.1-or-later，可再分发），
+  SHA-256 与上游 tag 0.2.11 记录在同目录 `LMechrevo.IntelMSR.bin.NOTICE.txt`。
+  只导出 `ioctl_read_msr` / `ioctl_write_msr`，允许的 MSR 白名单有限：`0x610`、`0xCE`、`0x1AD`
+  可读，`0x1A0`/`0x771`/`0x774`（HWP/boost 位）**读不出来**。
+- `Install-PawnIO.ps1` — 本项目自写脚本：从 `namazso/PawnIO.Setup` 固定版本 2.2.0 下载，
+  校验 SHA-256（`1F519A22…3032`）+ Authenticode 签名，再 `-install -silent`。**驱动本体
+  GPL-2.0，不随包分发**，这一点和原版一致。脚本纯 ASCII（PS 5.1 会把 BOM-less UTF-8 当 ANSI）。
+
+`crates/rm-core/src/pawnio.rs` 实现原版 `PawnIOWrapper` 的协议：打开
+`\\?\GLOBALROOT\Device\PawnIO` → IOCTL `0x9C40…`（Load=2712805508 / Execute=2712805636）→
+函数名 32 字节 ASCII + u64 参数。`set_pkg_power_limit` 只改 PL1/PL2，保留时间窗与其它位，
+写后回读（±1 W 容差）。
+
+⚠️ **需要管理员**：驱动 INF 的安全描述符是 `D:P(A;;GA;;;SY)(A;;GA;;;BA)`，只有 SYSTEM 和
+Administrators 能开；普通权限 `CreateFile` 拿到的是拒绝访问（`PawnIoState::AccessDenied`）。
+UI 在「设置 → CPU 功耗墙驱动」里显示状态并提供安装按钮（`ShellExecuteW runas`，UAC）。
+
+档位与功耗值的关系：`perf::tier_watts()` 从固件自己的表取（平衡 `1840/1841`、静音
+`1844/1845`、狂暴 `1959/1960`，本机 = 75/75、45/45、140/140 W），`perf::set()` 写完 EC 字节后
+把这对值交给 MSR（PawnIO 不可用就跳过，不让档位切换因此报错）；`limits::read()` 有 PawnIO 时
+以 MSR 为准，PL4 仍取 EC 槽。
+
+本机实测（elevated 脚本跑 `examples/tier_apply_probe.rs`）：
+
+```
+Silent   : mode=0x00 0x08 0xA0 0x83 0x01 0x40 decode=Silent   msr=PL1=45 W PL2=45 W
+Balanced : mode=0x00 0x00 0x20 0x83 0x00 0x40 decode=Balanced msr=PL1=75 W PL2=75 W
+Turbo    : mode=0x10 0x20 0x30 0x00 0x00 0x40 decode=Turbo    msr=PL1=140 W PL2=140 W
+```
+
+⚠️ 已知边界：MSR 确实写进去了（回读一致、风扇随 PL 从 2715 → 3899 rpm），但**整机吞吐在
+PL1=45/140/160 W 下几乎不变**，全核一直停在 ~2.0 GHz，`0x1AD` 里 turbo ratio 是 5.2/4.8x、
+PL 也没锁 —— 说明还有上一层（EC 或 Intel DTT/DPTF，服务 `dptftcs` 在跑）在压频率，而压它的
+那组 MSR（`0x1A0`/`0x771`/`0x774`）这个签名模块读不到。⛔ 不要因此改白名单或换未签名的
+驱动；先把"这台上限到底是谁定的"查清。
+
+⚠️ 测吞吐必须用 **elevated + 脱离 agent 作业对象**的进程（`elevate.py` 起 bat 再跑 exe）：
+从本 agent 的 terminal 直接起负载只能拿到约 1/8 的 CPU 时间（12% ~ EcoQoS/作业限制），
+早先那些"档位不影响性能"的结论里有一半是这个假象造成的。
 
 ## 端口优先级（未实现部分）
 

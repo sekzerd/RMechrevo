@@ -163,13 +163,13 @@ pub fn content() -> impl IntoElement {
                         .child(
                             ui_text(
                                 move || {
-                                    tr("Silent trades power for quiet, Turbo lifts the power wall, Custom applies the limits below")
+                                    tr("The buttons below set the fan table and the mode lamp; the CPU power limit needs the custom card and the PawnIO driver")
                                 },
                                 12.0,
                                 Weight::Body,
                                 |p| p.muted,
                             )
-                            .number_of_lines(2),
+                            .number_of_lines(3),
                         ),
                 ))
                 .child(custom_card())
