@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "rm-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "rm-types",
  "windows",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "rm-types"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "syn"
