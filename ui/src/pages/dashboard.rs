@@ -11,7 +11,7 @@ use crate::i18n::tr;
 use crate::settings::{Settings, settings};
 use crate::state::{self, display, mode, sample};
 use crate::theme::{Ellipsis, Weight, ui_text};
-use crate::ui::{bar, card_fill, gauge, page_heading, segment};
+use crate::ui::{bar, card_fill, gauge, page_heading, segment, tier_icon};
 
 /// The four tier buttons as a two-by-two grid, every cell the same share of the
 /// card, so the buttons stay an even grid at any window size.
@@ -19,18 +19,22 @@ fn segments() -> impl IntoElement {
     view().flex_col().gap(px(6.0)).children(
         [
             [
-                ("Silent", PerfMode::Silent),
-                ("Balanced", PerfMode::Balanced),
+                ("Silent", PerfMode::Silent, tier_icon::SILENT),
+                ("Balanced", PerfMode::Balanced, tier_icon::BALANCED),
             ],
-            [("Turbo", PerfMode::Turbo), ("Custom", PerfMode::Custom)],
+            [
+                ("Turbo", PerfMode::Turbo, tier_icon::TURBO),
+                ("Custom", PerfMode::Custom, tier_icon::CUSTOM),
+            ],
         ]
         .into_iter()
         .map(|row| {
             view()
                 .flex_row()
                 .gap(px(6.0))
-                .children(row.map(|(label, target)| {
+                .children(row.map(|(label, target, icon)| {
                     view().flex_1().min_w(px(0.0)).test_id(label).child(segment(
+                        Some(icon),
                         move || tr(label),
                         move || mode().get() == target,
                         move || state::switch_mode(target),

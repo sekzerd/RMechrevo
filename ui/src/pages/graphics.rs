@@ -49,6 +49,7 @@ fn mode_card() -> impl IntoElement {
                     .into_iter()
                     .map(|(route, label)| {
                         segment(
+                            None,
                             move || tr(label),
                             move || sample().get().graphics.route == Some(route),
                             move || state::gpu_route(route),

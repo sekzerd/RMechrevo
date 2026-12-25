@@ -6,6 +6,7 @@
 //! that changes hardware lives behind a small, explicit function so the UI
 //! never guesses a register.
 
+pub mod autostart;
 pub mod battery;
 pub mod colour;
 pub mod display;

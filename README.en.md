@@ -92,11 +92,17 @@ Implemented (v1):
 - Settings: theme (system / light / dark, drop-down), accent colour, interface language
   (system / English / 简体中文, drop-down, system by default), animations, sampling interval,
   what the close button does (ask once / minimize to tray / quit — the first × shows a
-  dialog), launch at login (off by default, installed app only), the version and "Check for
+  dialog), launch at login (written into the user's `Run` key, so a portable copy works too;
+autostart carries `--tray` and lands in the tray), the version and "Check for
   updates" (asks GitHub for the latest release, opens the download page)
 - Interface zoom: system / 50 / 75 / 100 / 150 / 175 / 200 %, system by default; the window
   starts at 1420×1000 px (`default_size` is in points, so 946.7×666.7 at 150 % scaling)
-- Sliders for the custom PL1/PL2/PL4, the charge ceiling and the NVIDIA clock offsets
+- Sliders for the custom PL1/PL2/PL4, the charge ceiling, the panel brightness and the
+  NVIDIA clock offsets (they follow the pointer and write once, on release)
+- The four tiers carry hand-drawn SVG icons on the dashboard and the performance page, and
+  the floating layers (drop-downs, HUD) fade in and out
+- Panel brightness goes through the Windows video power setting — the same number as the
+  Windows slider — and the dashboard follows it
 - Motion: card hover transitions, primary-button gradient, a moving highlight along the
   heading's accent bar (it stops when animations are off)
 - Tray: a click on the icon restores the hidden window, its menu has show / quit

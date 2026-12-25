@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
 use rm_core as hardware;
@@ -128,10 +128,12 @@ pub fn keyboard_ready() -> bool {
 struct ToastMessage {
     text: String,
     error: bool,
+    /// When it goes away; `None` while there is nothing to show.
+    until: Option<Instant>,
 }
 
-#[derive(Clone, Copy, PartialEq, Default)]
-struct ToastSeq(u64);
+/// How long a toast stays up.
+const TOAST_LIFETIME: Duration = Duration::from_millis(3200);
 
 pub fn toast_text() -> String {
     global::<ToastMessage>().get().text
@@ -142,18 +144,25 @@ pub fn toast_error() -> bool {
 }
 
 pub fn toast(message: impl Into<String>, error: bool) {
-    let seq = global::<ToastSeq>();
-    let mine = seq.get().0 + 1;
-    seq.set(ToastSeq(mine));
     global::<ToastMessage>().set(ToastMessage {
         text: message.into(),
         error,
+        until: Some(Instant::now() + TOAST_LIFETIME),
     });
-    set_timeout(Duration::from_millis(3200), move || {
-        if seq.get().0 == mine {
-            global::<ToastMessage>().set(ToastMessage::default());
-        }
-    });
+}
+
+/// Drops a toast whose time is up. The app's own ticker calls this: a timer made
+/// inside an event handler dies with the handler's owner, which is how a toast
+/// used to stay on screen for ever when the page under it went away.
+fn expire_toast() {
+    let message = global::<ToastMessage>();
+    let current = message.get();
+    let Some(until) = current.until else {
+        return;
+    };
+    if Instant::now() >= until {
+        message.set(ToastMessage::default());
+    }
 }
 
 /// Runs an action and reports a failure as a toast; `true` when it worked.
@@ -532,6 +541,26 @@ impl ComboKind {
     }
 }
 
+/// How a floating layer comes and goes: it is drawn while it fades out, and
+/// dropped once the fade is over.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Overlay {
+    #[default]
+    Closed,
+    Open,
+    Leaving,
+}
+
+impl Overlay {
+    /// Whether the layer is still drawn.
+    pub fn visible(self) -> bool {
+        !matches!(self, Overlay::Closed)
+    }
+}
+
+/// How long a floating layer takes to fade (the layers' `motion()` uses it too).
+pub const FADE: Duration = Duration::from_millis(150);
+
 /// The open drop-down: which one, where its trigger is (in stage points) and
 /// how wide its list is.
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -541,6 +570,9 @@ struct OpenCombo {
     top: f32,
     bottom: f32,
     width: f32,
+    phase: Overlay,
+    /// When a leaving list is dropped.
+    until: Option<Instant>,
 }
 
 pub fn open_combo() -> Option<(ComboKind, f32, f32, f32, f32)> {
@@ -557,13 +589,30 @@ pub fn show_combo(kind: ComboKind, x: f32, top: f32, bottom: f32, width: f32) {
         top,
         bottom,
         width,
+        phase: Overlay::Open,
+        until: None,
     });
 }
 
+/// Starts the list's fade out; the ticker drops it once the fade is over.
 pub fn close_combo() {
-    if global::<OpenCombo>().get().kind.is_some() {
-        global::<OpenCombo>().set(OpenCombo::default());
+    let open = global::<OpenCombo>();
+    let mut current = open.get();
+    if current.kind.is_some() && current.phase != Overlay::Leaving {
+        current.phase = Overlay::Leaving;
+        current.until = Some(Instant::now() + FADE);
+        open.set(current);
     }
+}
+
+/// Whether a drop-down list is on screen (fading out counts).
+pub fn combo_visible() -> bool {
+    global::<OpenCombo>().get().phase.visible()
+}
+
+/// Whether the list on screen is on its way out.
+pub fn combo_leaving() -> bool {
+    global::<OpenCombo>().get().phase == Overlay::Leaving
 }
 
 /// The options of a drop-down as `(value, label)`.
@@ -704,6 +753,17 @@ fn window() -> Option<nsh_core::element::desktop::WindowRef> {
     WINDOW.with(|slot| slot.borrow().clone())
 }
 
+#[derive(Clone, Copy, PartialEq, Default)]
+struct TrayStart(bool);
+
+/// Remembers that this process came from the login item, so the first frame with
+/// a window in hand hides it and leaves the tray icon instead.
+pub fn start_hidden_if_autostarted() {
+    if hardware::autostart::started_in_tray() {
+        global::<TrayStart>().set(TrayStart(true));
+    }
+}
+
 /// Hides the window and leaves the tray icon to bring it back.
 pub fn minimize_to_tray() {
     if let Some(window) = window() {
@@ -750,51 +810,39 @@ pub fn login_item() -> bool {
     global::<LoginItem>().get().0
 }
 
-/// Reads the system's own setting; the app never writes it at start.
+/// Reads the `Run` entry; the app never writes it at start.
 pub fn refresh_login_item() {
-    spawn(async move {
-        let enabled = nsh_core::element::desktop::launch_at_login().await;
-        global::<LoginItem>().set(LoginItem(enabled));
-    });
+    global::<LoginItem>().set(LoginItem(hardware::autostart::enabled()));
 }
 
-/// Turns launching at login on or off in the system, then reads it back.
+/// Turns launching at login on or off through the user's `Run` key, then reads
+/// it back. The entry runs this exe by its absolute path with the tray switch,
+/// so a login start sits in the tray instead of opening the window.
 pub fn set_login_item(enabled: bool) {
-    settings::change(|settings| settings.launch_at_login = enabled);
-    spawn(async move {
-        match nsh_core::element::desktop::set_launch_at_login(enabled).await {
-            Ok(()) => {
-                let now = nsh_core::element::desktop::launch_at_login().await;
-                global::<LoginItem>().set(LoginItem(now));
-                if now == enabled {
-                    toast(
-                        tr(if enabled {
-                            "Launch at login turned on"
-                        } else {
-                            "Launch at login turned off"
-                        }),
-                        false,
-                    );
+    let result = if enabled {
+        hardware::autostart::enable()
+    } else {
+        hardware::autostart::disable()
+    };
+    match result {
+        Ok(()) => {
+            let now = hardware::autostart::enabled();
+            global::<LoginItem>().set(LoginItem(now));
+            settings::change(|settings| settings.launch_at_login = now);
+            toast(
+                tr(if now {
+                    "Launch at login turned on"
                 } else {
-                    toast(tr("The system kept the login item off"), true);
-                }
-            }
-            Err(nsh_core::desktop::LaunchAtLoginError::Unavailable) => {
-                settings::change(|settings| settings.launch_at_login = !enabled);
-                toast(tr("Launch at login only works in the installed app"), true);
-            }
-            Err(error) => {
-                settings::change(|settings| settings.launch_at_login = !enabled);
-                toast(
-                    tr_args(
-                        "Changing the login item failed: %{0}",
-                        &[format!("{error}")],
-                    ),
-                    true,
-                );
-            }
+                    "Launch at login turned off"
+                }),
+                now != enabled,
+            );
         }
-    });
+        Err(failure) => {
+            global::<LoginItem>().set(LoginItem(hardware::autostart::enabled()));
+            toast(tr_args(&failure.key, &failure.args), true);
+        }
+    }
 }
 
 /* ------------------------------------------------------------- animation */
@@ -806,6 +854,35 @@ struct Phase(f32);
 /// to slide their stops.
 pub fn phase() -> f32 {
     global::<Phase>().get().0
+}
+
+/// The floating layers' clock: drops a toast whose time is up, and the overlay
+/// that finished fading out. One ticker owns both, so nothing depends on a timer
+/// made inside an event handler (whose owner may be gone when it fires) — that is
+/// how a toast used to stay on screen for ever.
+pub fn start_ui_ticker() {
+    spawn(async move {
+        loop {
+            timer(Duration::from_millis(100)).await;
+            expire_toast();
+            let now = Instant::now();
+            let hud = global::<HudOpen>();
+            let state = hud.get();
+            if state.phase == Overlay::Leaving && state.until.is_some_and(|until| now >= until) {
+                hud.set(HudOpen::default());
+            }
+            let open = global::<OpenCombo>();
+            let state = open.get();
+            if state.phase == Overlay::Leaving && state.until.is_some_and(|until| now >= until) {
+                open.set(OpenCombo::default());
+            }
+            // A login start shows only the tray, once the window exists.
+            if global::<TrayStart>().get().0 && window().is_some() {
+                global::<TrayStart>().set(TrayStart(false));
+                minimize_to_tray();
+            }
+        }
+    });
 }
 
 pub fn start_phase_loop() {
@@ -824,17 +901,37 @@ pub fn start_phase_loop() {
 /* ------------------------------------------------------------------- hud */
 
 /// Whether the HUD panel is showing over the page.
-pub fn hud_open() -> bool {
-    global::<HudOpen>().get().0
+#[derive(Clone, Copy, PartialEq, Default)]
+struct HudOpen {
+    phase: Overlay,
+    /// When a leaving panel is dropped.
+    until: Option<Instant>,
+}
+
+/// Whether the HUD is on screen (fading out counts).
+pub fn hud_visible() -> bool {
+    global::<HudOpen>().get().phase.visible()
+}
+
+/// Whether the HUD on screen is on its way out.
+pub fn hud_leaving() -> bool {
+    global::<HudOpen>().get().phase == Overlay::Leaving
 }
 
 pub fn hud_toggle() {
-    let next = !hud_open();
-    global::<HudOpen>().set(HudOpen(next));
+    let hud = global::<HudOpen>();
+    let current = hud.get();
+    match current.phase {
+        Overlay::Closed | Overlay::Leaving => hud.set(HudOpen {
+            phase: Overlay::Open,
+            until: None,
+        }),
+        Overlay::Open => hud.set(HudOpen {
+            phase: Overlay::Leaving,
+            until: Some(Instant::now() + FADE),
+        }),
+    }
 }
-
-#[derive(Clone, Copy, PartialEq, Default)]
-struct HudOpen(bool);
 
 #[derive(Clone, Copy, PartialEq, Default)]
 struct DraftCore(i32);
@@ -1031,17 +1128,6 @@ pub fn set_draft_limit(value: i32) {
     global::<DraftLimit>().set(DraftLimit(value));
 }
 
-#[derive(Clone, Copy, PartialEq, Default)]
-struct DraftBrightness(i32);
-
-pub fn draft_brightness() -> i32 {
-    global::<DraftBrightness>().get().0
-}
-
-pub fn set_draft_brightness(value: i32) {
-    global::<DraftBrightness>().set(DraftBrightness(value));
-}
-
 /* ------------------------------------------------------------------ poll */
 
 fn poll_once() {
@@ -1092,8 +1178,10 @@ pub fn start_polling() {
         refresh_colour_profile();
         refresh_login_item();
         show_tray();
+        start_hidden_if_autostarted();
     });
     start_phase_loop();
+    start_ui_ticker();
     effect(move || {
         let interval = settings().get().interval.max(500);
         let task = spawn(async move {

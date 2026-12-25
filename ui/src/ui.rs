@@ -1,8 +1,9 @@
 //! The pieces every page is built from: the Fluent icon font, headings, cards,
-//! gauges, segmented buttons, steppers, pills and the toast.
+//! gauges, segmented buttons, sliders, pills and the toast.
 
 use nsh_base::{SliderValue, slider};
 use nsh_core::BoxShadow;
+use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
 use crate::state::ComboKind;
@@ -38,6 +39,19 @@ pub mod glyph {
     pub const SUN: &str = "\u{E706}";
     /// A moon: the theme is light, so the press goes to the dark one.
     pub const MOON: &str = "\u{E708}";
+}
+
+/// The four performance tiers' icons, drawn as inline SVG so they sit beside
+/// their labels at any size and follow the segment's text color (`currentColor`).
+pub mod tier_icon {
+    /// A moon: the quiet tier.
+    pub const SILENT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>"##;
+    /// A half-lit disc: the middle tier, neither cool nor loud.
+    pub const BALANCED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg>"##;
+    /// A bolt: the fast tier.
+    pub const TURBO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M13.2 2.5 5 13.8h5.4L9.6 21.5 18.5 10h-5.6z" fill="currentColor"/></svg>"##;
+    /// Three sliders: the tier of your own numbers.
+    pub const CUSTOM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3.5v4.9M6 12.6v7.9M12 3.5v8.9M12 16.6v3.9M18 3.5v2.9M18 10.6v9.9"/><circle cx="6" cy="10.5" r="2.1"/><circle cx="12" cy="14.5" r="2.1"/><circle cx="18" cy="8.5" r="2.1"/></svg>"##;
 }
 
 pub fn icon(
@@ -269,17 +283,32 @@ pub fn gauge(
 
 /* -------------------------------------------------------------- controls */
 
-/// A segmented button: the selected one fills with the accent.
+/// A segmented button: the selected one fills with the accent. `icon` is an SVG
+/// document drawn before the label (the tier icons), in the label's color.
 pub fn segment(
+    icon: Option<&'static str>,
     label: impl IntoReactive<SharedString>,
     selected: impl Fn() -> bool + Copy + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     let label = label.into_reactive();
+    let tint = move |p: &Palette| if selected() { p.accent_text } else { p.text };
+    let mut parts: Vec<AnyElement> = Vec::new();
+    if let Some(markup) = icon {
+        parts.push(
+            svg(ImageSrc::svg_markup(markup))
+                .w(px(15.0))
+                .h(px(15.0))
+                .flex_shrink_0()
+                .text_color(move || AdaptiveColor::from(tint(&ui())))
+                .into_element(),
+        );
+    }
+    parts.push(ui_text(move || label.get(), 12.0, Weight::Fixed(600), tint).into_element());
     view()
         .role(AccessibilityRole::Button)
         .h(px(32.0))
-        .px(px(14.0))
+        .px(px(12.0))
         .rounded(px(7.0))
         .items_center()
         .justify_center()
@@ -288,70 +317,12 @@ pub fn segment(
         .hover(move |s| s.bg(move || if selected() { ui().accent } else { ui().hover }))
         .active(|s| s.opacity(0.75))
         .on_press(on_press)
-        .child(ui_text(
-            move || label.get(),
-            12.0,
-            Weight::Fixed(600),
-            move |p| if selected() { p.accent_text } else { p.text },
-        ))
-}
-
-/// A minus/value/plus stepper with a unit.
-pub fn stepper(
-    value: impl Fn() -> f32 + Copy + 'static,
-    unit: &'static str,
-    step: f32,
-    min: f32,
-    max: f32,
-    on_change: impl Fn(f32) + Copy + 'static,
-) -> impl IntoElement {
-    let round = move |v: f32| (v / step).round() * step;
-    view()
-        .flex_row()
-        .items_center()
-        .gap(px(6.0))
         .child(
             view()
-                .role(AccessibilityRole::Button)
-                .w(px(26.0))
-                .h(px(26.0))
-                .rounded(px(6.0))
+                .flex_row()
                 .items_center()
-                .justify_center()
-                .bg(move || ui().subtle)
-                .motion(120.0)
-                .hover(move |s| s.bg(move || ui().hover))
-                .active(|s| s.opacity(0.7))
-                .on_press(move || on_change(round((value() - step).clamp(min, max))))
-                .child(icon(glyph::MINUS, 12.0, |p| p.text)),
-        )
-        .child(view().w(px(62.0)).items_center().child(ui_text(
-            move || {
-                let v = value();
-                if (v.fract()).abs() < 0.01 {
-                    format!("{v:.0} {unit}")
-                } else {
-                    format!("{v:.1} {unit}")
-                }
-            },
-            13.0,
-            Weight::Fixed(600),
-            |p| p.text,
-        )))
-        .child(
-            view()
-                .role(AccessibilityRole::Button)
-                .w(px(26.0))
-                .h(px(26.0))
-                .rounded(px(6.0))
-                .items_center()
-                .justify_center()
-                .bg(move || ui().subtle)
-                .motion(120.0)
-                .hover(move |s| s.bg(move || ui().hover))
-                .active(|s| s.opacity(0.7))
-                .on_press(move || on_change(round((value() + step).clamp(min, max))))
-                .child(icon(glyph::PLUS, 12.0, |p| p.text)),
+                .gap(px(6.0))
+                .children(parts),
         )
 }
 
@@ -620,94 +591,121 @@ pub fn combo(kind: ComboKind, test_id: &'static str) -> impl IntoElement {
 /// click-catcher that closes it and the list itself, placed at the trigger's
 /// measured position (below it, or above when there is no room below).
 pub fn dropdown_layer() -> impl IntoElement {
-    when(
-        move || crate::state::open_combo().is_some(),
-        move || {
-            let Some((kind, x, top, bottom, width)) = crate::state::open_combo() else {
-                return view().into_element();
-            };
-            let options = crate::state::combo_options(kind);
-            let current = crate::state::combo_value(kind);
-            let list_height = options.len() as f32 * 33.0 + 8.0;
-            let (_, stage_height) = crate::state::stage_size();
-            let above = bottom + list_height > stage_height - 8.0;
-            let y = if above {
-                (top - list_height - 4.0).max(4.0)
-            } else {
-                bottom
-            };
-            view()
-                .absolute()
-                .left(px(0.0))
-                .top(px(0.0))
-                .right(px(0.0))
-                .bottom(px(0.0))
-                .child(
-                    view()
-                        .absolute()
-                        .left(px(0.0))
-                        .top(px(0.0))
-                        .right(px(0.0))
-                        .bottom(px(0.0))
-                        .test_id("dropdown-catcher")
-                        .on_press(crate::state::close_combo),
-                )
-                .child(
-                    view()
-                        .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .w(px(width.max(120.0)))
-                        .p(px(4.0))
-                        .rounded(px(8.0))
-                        .bg(move || ui().card)
-                        .border_1()
-                        .border_color(move || ui().border)
-                        .shadow([BoxShadow {
-                            offset_y: px(6.0),
-                            blur: px(16.0),
-                            color: col(0x000000).opacity(0.22).into(),
-                            ..BoxShadow::default()
-                        }])
-                        .flex_col()
-                        .gap(px(1.0))
-                        .test_id("dropdown-list")
-                        .children(options.into_iter().map(|(value, label)| {
-                            let chosen = value == current;
-                            let for_pick = value.clone();
-                            let for_label = label.clone();
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .test_id(&format!("{}-{}", kind.id(), value))
-                                .label(move || for_label.clone())
-                                .on_press(move || crate::state::combo_pick(kind, &for_pick))
-                                .h(px(32.0))
-                                .px(px(10.0))
-                                .rounded(px(6.0))
-                                .items_center()
-                                .justify_center()
-                                .bg(move || {
-                                    if chosen {
-                                        ui().subtle
-                                    } else {
-                                        transparent_black()
-                                    }
-                                })
-                                .hover(move |style| style.bg(move || ui().hover))
-                                .motion(120.0)
-                                .child(ui_text(
-                                    move || label.clone(),
-                                    12.0,
-                                    Weight::Fixed(600),
-                                    move |p| {
-                                        if chosen { p.accent } else { p.text }
-                                    },
-                                ))
-                        })),
-                )
-                .into_element()
-        },
-    )
+    when(crate::state::combo_visible, move || {
+        let Some((kind, x, top, bottom, width)) = crate::state::open_combo() else {
+            return view().into_element();
+        };
+        // The list fades in as it appears and out again while the ticker
+        // keeps it around for the length of the exit.
+        let fade = if crate::theme::animations_enabled() {
+            motion().entering(MotionPreset::FadeIn.spec().timing(with_duration))
+        } else {
+            motion()
+        };
+        effect(move || {
+            if crate::state::combo_leaving() {
+                let _ = fade.play(MotionPreset::FadeOut.spec().timing(with_duration));
+            }
+        });
+        let options = crate::state::combo_options(kind);
+        let current = crate::state::combo_value(kind);
+        let list_height = options.len() as f32 * 33.0 + 8.0;
+        let (_, stage_height) = crate::state::stage_size();
+        let above = bottom + list_height > stage_height - 8.0;
+        let y = if above {
+            (top - list_height - 4.0).max(4.0)
+        } else {
+            bottom
+        };
+        view()
+            .absolute()
+            .left(px(0.0))
+            .top(px(0.0))
+            .right(px(0.0))
+            .bottom(px(0.0))
+            // A press that lands while the list fades out belongs to the page:
+            // the catcher stops taking presses with the first frame.
+            .child(
+                view()
+                    .absolute()
+                    .left(px(0.0))
+                    .top(px(0.0))
+                    .right(px(0.0))
+                    .bottom(px(0.0))
+                    .test_id("dropdown-catcher")
+                    .pointer_events(move || {
+                        if crate::state::combo_leaving() {
+                            PointerEvents::None
+                        } else {
+                            PointerEvents::Auto
+                        }
+                    })
+                    .on_press(crate::state::close_combo),
+            )
+            .child(
+                view()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y))
+                    .w(px(width.max(120.0)))
+                    .p(px(4.0))
+                    .rounded(px(8.0))
+                    .bg(move || ui().card)
+                    .border_1()
+                    .border_color(move || ui().border)
+                    .shadow([BoxShadow {
+                        offset_y: px(6.0),
+                        blur: px(16.0),
+                        color: col(0x000000).opacity(0.22).into(),
+                        ..BoxShadow::default()
+                    }])
+                    .flex_col()
+                    .gap(px(1.0))
+                    .bind_motion(&fade)
+                    // Fading out, the list takes no presses either.
+                    .pointer_events(move || {
+                        if crate::state::combo_leaving() {
+                            PointerEvents::None
+                        } else {
+                            PointerEvents::Auto
+                        }
+                    })
+                    .test_id("dropdown-list")
+                    .children(options.into_iter().map(|(value, label)| {
+                        let chosen = value == current;
+                        let for_pick = value.clone();
+                        let for_label = label.clone();
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .test_id(&format!("{}-{}", kind.id(), value))
+                            .label(move || for_label.clone())
+                            .on_press(move || crate::state::combo_pick(kind, &for_pick))
+                            .h(px(32.0))
+                            .px(px(10.0))
+                            .rounded(px(6.0))
+                            .items_center()
+                            .justify_center()
+                            .bg(move || {
+                                if chosen {
+                                    ui().subtle
+                                } else {
+                                    transparent_black()
+                                }
+                            })
+                            .hover(move |style| style.bg(move || ui().hover))
+                            .motion(120.0)
+                            .child(ui_text(
+                                move || label.clone(),
+                                12.0,
+                                Weight::Fixed(600),
+                                move |p| {
+                                    if chosen { p.accent } else { p.text }
+                                },
+                            ))
+                    })),
+            )
+            .into_element()
+    })
 }
 
 /// A toast pinned to the bottom of the window.

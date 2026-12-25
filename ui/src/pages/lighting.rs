@@ -116,6 +116,7 @@ fn switch_card() -> impl IntoElement {
                             (1..=KEYBOARD_MAX_LEVEL)
                                 .map(|level| {
                                     segment(
+                                        None,
                                         move || tr(level_label(level)),
                                         move || settings().get().kb_level == level,
                                         move || state::keyboard_level(level),
@@ -189,6 +190,7 @@ fn effect_card() -> impl IntoElement {
                     .into_iter()
                     .map(|(label, effect)| {
                         segment(
+                            None,
                             move || tr(label),
                             move || settings().get().kb_effect() == effect,
                             move || state::keyboard_effect(effect),
@@ -321,6 +323,7 @@ fn carousel_card() -> impl IntoElement {
                             (1..=8u8)
                                 .map(|speed| {
                                     segment(
+                                        None,
                                         move || format!("{speed}"),
                                         move || settings().get().kb_speed == speed,
                                         move || state::carousel_speed(speed),

@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 
 use crate::i18n::tr;
 use crate::nav::{Page, page};
-use crate::state::{hud_open, hud_toggle, toast_error, toast_text};
+use crate::state::{hud_leaving, hud_toggle, hud_visible, toast_error, toast_text};
 use crate::theme::{Ellipsis, MotionStyle, Weight, ui, ui_text};
 use crate::ui::{glyph, hint, icon, toast_bubble};
 
@@ -145,7 +145,7 @@ pub fn title_bar_view() -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .bg(move || {
-                    if hud_open() {
+                    if hud_visible() {
                         ui().subtle
                     } else {
                         transparent_black()
@@ -155,7 +155,7 @@ pub fn title_bar_view() -> impl IntoElement {
                 .hover(|s| s.bg(move || ui().hover))
                 .on_press(hud_toggle)
                 .child(icon(glyph::HUD, 17.0, move |p| {
-                    if hud_open() { p.accent } else { p.muted }
+                    if hud_visible() { p.accent } else { p.muted }
                 })),
         )
         .child(theme_toggle())
@@ -201,7 +201,23 @@ fn theme_toggle_label() -> String {
 /// The HUD: a compact panel with the numbers worth watching, over the page
 /// while the HUD icon is on. Pressing anywhere outside it puts it away again.
 pub fn hud_layer() -> impl IntoElement {
-    when(hud_open, move || {
+    when(hud_visible, move || {
+        // It fades in over its own frame and fades out again while the ticker
+        // keeps it mounted for the length of the exit.
+        let fade = if crate::theme::animations_enabled() {
+            motion().entering(MotionPreset::FadeIn.spec().timing(crate::ui::with_duration))
+        } else {
+            motion()
+        };
+        effect(move || {
+            if hud_leaving() {
+                let _ = fade.play(
+                    MotionPreset::FadeOut
+                        .spec()
+                        .timing(crate::ui::with_duration),
+                );
+            }
+        });
         view()
             .absolute()
             .left(px(0.0))
@@ -209,7 +225,8 @@ pub fn hud_layer() -> impl IntoElement {
             .right(px(0.0))
             .bottom(px(0.0))
             // A press that misses the panel lands here: a click anywhere else
-            // closes the HUD.
+            // closes the HUD. It goes with the first frame of the fade, so the
+            // page answers as the panel disappears.
             .child(
                 view()
                     .absolute()
@@ -218,6 +235,13 @@ pub fn hud_layer() -> impl IntoElement {
                     .right(px(0.0))
                     .bottom(px(0.0))
                     .test_id("hud-backdrop")
+                    .pointer_events(move || {
+                        if hud_leaving() {
+                            PointerEvents::None
+                        } else {
+                            PointerEvents::Auto
+                        }
+                    })
                     .on_press(hud_toggle),
             )
             .child(
@@ -243,6 +267,15 @@ pub fn hud_layer() -> impl IntoElement {
                     }])
                     .flex_col()
                     .gap(px(6.0))
+                    .bind_motion(&fade)
+                    // Fading out, it takes no presses.
+                    .pointer_events(move || {
+                        if hud_leaving() {
+                            PointerEvents::None
+                        } else {
+                            PointerEvents::Auto
+                        }
+                    })
                     .child(hud_row(
                         move || tr("Mode"),
                         move || crate::state::mode_name(crate::state::mode().get()),

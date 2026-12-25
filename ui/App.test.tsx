@@ -5,6 +5,17 @@ import { expect, open, test } from "nsh/test";
 
 const window = { width: 1100, height: 760, platform: "windows" as const };
 
+/// Waits until the floating layers have finished fading out: a press then lands
+/// on the page, not on a list or a panel that is still disappearing.
+async function settled(app: { layout: (selector: string) => unknown }) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (app.layout("id:dropdown-list") === null && app.layout("id:hud-panel") === null) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 async function waitForText(app: { texts: () => string[] }, pattern: RegExp) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     if (app.texts().some((text) => pattern.test(text))) return true;
@@ -81,6 +92,7 @@ test("the HUD icon opens and closes the panel", async () => {
   expect((panel?.x ?? 0) + (panel?.width ?? 0)).toBeGreaterThan(window.width - 30);
   expect(panel?.y ?? 999).toBeLessThan(80);
   await app.press("id:hud-panel");
+  await settled(app);
   expect(app.texts()).not.toContain("Mode");
 });
 
@@ -90,6 +102,7 @@ test("a press outside the HUD puts it away and reaches the page", async () => {
   expect(app.texts()).toContain("Mode");
   // The backdrop covers the page: a press that misses the panel closes it.
   await app.press("id:hud-backdrop");
+  await settled(app);
   expect(app.texts()).not.toContain("Mode");
   await app.press("id:rail-display");
   expect(app.texts()).toContain("Colour preset");
@@ -112,6 +125,7 @@ test("the title bar switches between the light and the dark theme", async () => 
   await app.press("id:rail-settings");
   await app.press("id:appearance-select");
   await app.press("id:appearance-select-system");
+  await settled(app);
   expect(appearance()).toBe("system");
 });
 
@@ -134,7 +148,7 @@ test("the settings controls sit against the card's right edge", async () => {
   }
 });
 
-test("the panel brightness is offered and read", async () => {
+test("the panel brightness is offered as a slider and read", async () => {
   const app = await open(".", window);
   await app.press("id:rail-display");
   const texts = app.texts();
@@ -142,6 +156,8 @@ test("the panel brightness is offered and read", async () => {
   // control instead of saying it is missing.
   expect(texts).not.toContain("This panel does not report a brightness control");
   expect(texts.some((text) => /^\d+ %$/.test(text))).toBe(true);
+  // The control is the shared slider row, labelled "Level".
+  expect(app.layout("label:Level")).not.toBeNull();
   await app.press("id:rail-dashboard");
   expect(
     await waitForText(app, /^\d+ %$/),
@@ -154,17 +170,21 @@ test("the appearance and language pickers are drop-downs", async () => {
   await app.press("id:appearance-select");
   expect(app.texts()).toContain("Dark");
   await app.press("id:appearance-select-dark");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"appearance":"dark"');
   // Put the theme back so the next run starts from the default.
   await app.press("id:appearance-select");
   await app.press("id:appearance-select-system");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"appearance":"system"');
   await app.press("id:language-select");
   expect(app.texts()).toContain("简体中文");
   await app.press("id:language-select-zh-CN");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"language":"zh-CN"');
   await app.press("id:language-select");
   await app.press("id:language-select-system");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"language":null');
 });
 
@@ -176,6 +196,7 @@ test("the zoom is picked from a drop-down and defaults to the system scale", asy
   await app.waitFor("id:zoom-select-150");
   expect(app.texts()).toContain("200 %");
   await app.press("id:zoom-select-150");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"zoom":"150"');
   // The page still works while zoomed.
   await app.press("id:rail-performance");
@@ -184,6 +205,7 @@ test("the zoom is picked from a drop-down and defaults to the system scale", asy
   await app.press("id:zoom-select");
   await app.waitFor("id:zoom-select-system");
   await app.press("id:zoom-select-system");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"zoom":"system"');
 });
 
@@ -195,10 +217,12 @@ test("the close button and launch-at-login live in the settings", async () => {
   await app.press("id:close-select");
   expect(app.texts()).toContain("Minimize to tray");
   await app.press("id:close-select-minimize");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"closeAction":"minimize"');
   // Back to asking, so the next run starts from the default.
   await app.press("id:close-select");
   await app.press("id:close-select-ask");
+  await settled(app);
   expect(app.storage()["settings"]).toContain('"closeAction":"ask"');
 });
 

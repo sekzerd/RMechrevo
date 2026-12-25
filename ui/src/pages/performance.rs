@@ -10,19 +10,20 @@ use crate::i18n::tr;
 use crate::settings::{self, settings};
 use crate::state::{self, mode};
 use crate::theme::{Ellipsis, Weight, ui_text};
-use crate::ui::{button, card, page_heading, segment, slider_range, slider_row, toggle};
+use crate::ui::{button, card, page_heading, segment, slider_range, slider_row, tier_icon, toggle};
 
 fn segments() -> impl IntoElement {
     view().flex_row().gap(px(6.0)).children(
         [
-            ("Silent", PerfMode::Silent),
-            ("Balanced", PerfMode::Balanced),
-            ("Turbo", PerfMode::Turbo),
-            ("Custom", PerfMode::Custom),
+            ("Silent", PerfMode::Silent, tier_icon::SILENT),
+            ("Balanced", PerfMode::Balanced, tier_icon::BALANCED),
+            ("Turbo", PerfMode::Turbo, tier_icon::TURBO),
+            ("Custom", PerfMode::Custom, tier_icon::CUSTOM),
         ]
         .into_iter()
-        .map(|(label, target)| {
+        .map(|(label, target, icon)| {
             segment(
+                Some(icon),
                 move || tr(label),
                 move || mode().get() == target,
                 move || state::switch_mode(target),

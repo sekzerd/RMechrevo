@@ -8,7 +8,7 @@ use crate::i18n::tr;
 use crate::settings::settings;
 use crate::state::{self, display};
 use crate::theme::{Weight, ui, ui_text};
-use crate::ui::{button, card, page_heading, segment, stat_row, stepper};
+use crate::ui::{button, card, page_heading, segment, slider_range, slider_row, stat_row};
 
 /// The software colour presets, in the order the original lists them.
 const COLOUR_PRESETS: [&str; 6] = ["Vibrant", "Internet", "Video", "LowBlue", "Cinema", "Photo"];
@@ -24,6 +24,7 @@ fn rates_card() -> impl IntoElement {
                     .iter()
                     .map(|&rate| {
                         segment(
+                            None,
                             move || format!("{rate} Hz"),
                             move || display().get().rate == rate,
                             move || state::apply_refresh_rate(rate),
@@ -42,58 +43,50 @@ fn brightness_card() -> impl IntoElement {
         view()
             .flex_col()
             .gap(px(10.0))
+            .child(if supported {
+                // The same slider as every other page: it follows the pointer and
+                // writes the panel once, on release.
+                slider_row(
+                    "brightness",
+                    move || tr("Level"),
+                    move || display().get().brightness.unwrap_or(50) as f32,
+                    slider_range(0.0, 100.0, 1.0),
+                    "%",
+                    |value| state::apply_brightness(value as u32),
+                )
+                .into_element()
+            } else {
+                ui_text(
+                    move || tr("This panel does not report a brightness control"),
+                    12.0,
+                    Weight::Body,
+                    |p| p.muted,
+                )
+                .into_element()
+            })
             .child(
                 view()
                     .flex_row()
                     .items_center()
                     .gap(px(10.0))
-                    .child(if supported {
-                        stepper(
-                            || {
-                                let draft = state::draft_brightness();
-                                if draft > 0 {
-                                    draft as f32
-                                } else {
-                                    display().get().brightness.unwrap_or(50) as f32
-                                }
-                            },
-                            "%",
-                            10.0,
-                            0.0,
-                            100.0,
-                            |value| {
-                                state::set_draft_brightness(value as i32);
-                                state::apply_brightness(value as u32);
-                            },
-                        )
-                        .into_element()
-                    } else {
+                    .child(
                         ui_text(
-                            move || tr("This panel does not report a brightness control"),
-                            12.0,
+                            move || {
+                                tr("Brightness uses the panel's own control, so the Windows slider follows")
+                            },
+                            11.0,
                             Weight::Body,
                             |p| p.muted,
                         )
-                        .into_element()
-                    })
-                    .child(view().flex_1())
+                        .flex_1()
+                        .number_of_lines(2),
+                    )
                     .child(button(
                         move || tr("Refresh"),
                         false,
                         true,
                         state::refresh_display,
                     )),
-            )
-            .child(
-                ui_text(
-                    move || {
-                        tr("Brightness uses the panel's own control, so the Windows slider follows")
-                    },
-                    11.0,
-                    Weight::Body,
-                    |p| p.muted,
-                )
-                .number_of_lines(2),
             ),
     )
 }
@@ -158,6 +151,7 @@ fn colour_card() -> impl IntoElement {
                         .chain(COLOUR_PRESETS.into_iter().map(|id| (id, tr(id))))
                         .map(|(id, label)| {
                             segment(
+                                None,
                                 move || label.clone(),
                                 move || settings().get().colour_preset == id,
                                 move || {
@@ -195,6 +189,7 @@ fn profile_card() -> impl IntoElement {
             .child(view().flex_row().flex_wrap().gap(px(6.0)).children(
                 (0..state::colour_profiles().len()).map(|index| {
                     segment(
+                        None,
                         move || state::colour_profiles()[index].clone(),
                         move || state::colour_profile().get() == state::colour_profiles()[index],
                         move || state::associate_profile(&state::colour_profiles()[index]),

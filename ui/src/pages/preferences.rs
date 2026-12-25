@@ -118,16 +118,19 @@ fn behavior_card() -> impl IntoElement {
                     .items_center()
                     .gap(px(6.0))
                     .child(segment(
+                        None,
                         || "0.5 s".to_owned(),
                         || settings().get().interval == 500,
                         || settings::change(|settings| settings.interval = 500),
                     ))
                     .child(segment(
+                        None,
                         || "1 s".to_owned(),
                         || settings().get().interval == 1000,
                         || settings::change(|settings| settings.interval = 1000),
                     ))
                     .child(segment(
+                        None,
                         || "2 s".to_owned(),
                         || settings().get().interval == 2000,
                         || settings::change(|settings| settings.interval = 2000),
