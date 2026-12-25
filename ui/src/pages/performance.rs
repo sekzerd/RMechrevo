@@ -149,7 +149,8 @@ pub fn content() -> impl IntoElement {
                             (Some(pl1), Some(pl2), Some(pl4)) => {
                                 format!("PL1 {pl1} W · PL2 {pl2} W · PL4 {pl4} W")
                             }
-                            _ => tr("Power limits unavailable"),
+                            // Nothing to say when the limits cannot be read.
+                            _ => String::new(),
                         }
                     })),
                     Vec::new(),

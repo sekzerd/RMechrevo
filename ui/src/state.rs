@@ -923,7 +923,10 @@ pub fn install_pawnio() {
     match hardware::pawnio::install() {
         Ok(true) => {
             refresh_pawnio();
-            toast(tr("PawnIO installed; the CPU power limits are available now"), false);
+            toast(
+                tr("PawnIO installed; the CPU power limits are available now"),
+                false,
+            );
         }
         Ok(false) => toast(tr("PawnIO installation was cancelled"), true),
         Err(failure) => toast(tr_args(&failure.key, &failure.args), true),

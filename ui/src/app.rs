@@ -97,7 +97,9 @@ pub fn App() -> impl IntoElement {
     window()
         .id("main")
         .title(move || tr("RMechrevo"))
-        .default_size(size(px(1234.0), px(844.0)))
+        // `default_size` is in logical points, and this display runs at 150 %:
+        // 946.7 x 666.7 pt is the 1420 x 1000 px window the design asks for.
+        .default_size(size(px(946.7), px(666.7)))
         .default_position(WindowPosition::Center)
         .attributes(attributes)
         .on_close_press(|_: CloseReason| state::request_close())

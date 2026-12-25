@@ -84,7 +84,7 @@ language by default — accent, animation, sampling interval, what the close
 button does — ask once, minimize to tray or quit, the first close press asks —
 launch at login (off by default, installed app only), the version and a "Check
 for updates" button that asks GitHub for the latest release), interface zoom (System / 50 / 75 / 100 / 150 / 175 / 200 %, System by default) with
-a 1234×844 default window, drop-downs drawn inside the scaled stage so they stay
+a 1420×1000 px default window (946.7×666.7 logical points, since `default_size` is in points), drop-downs drawn inside the scaled stage so they stay
 aligned, sliders for the
 custom power limits, the charge ceiling and the NVIDIA clock offsets, hover and
 gradient transitions on cards, buttons and the page heading, a tray icon that

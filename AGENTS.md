@@ -59,6 +59,10 @@ fmt / clippy / cargo test（硬件测试没有 EC 时会自己跳过）。
   「本机」卡片里）。
 - 右上角是 HUD 图标（`EC4A`，速度表），点开/点关 `overlay()` 里的悬浮面板
   （模式 / CPU / GPU / 风扇 / 电量）；`state::hud_open` / `hud_toggle`。
+- 总览页卡片：每行三列等宽（外层 `view().flex_1().min_w(px(0.0))`，卡片用
+  `ui::card_fill(id, …)` 撑满行高），所以同排卡片高度自动对齐、宽度随窗口伸缩；
+  性能模式卡片的四个档位按钮在最窄窗口（<1000 逻辑点）会换行而不是被裁掉。
+  布局回归断言在 `ui/App.test.tsx` 两条 dashboard 测试里（`id:card-*` 的 x/y/w/h）。
 - 性能档位顺序统一 **Silent → Balanced → Turbo → Custom**，总览页和性能页两处都要改。
 - 设置里的主题、界面语言用 `nsh_base::select` 的 `combo()`（`ui/src/ui.rs`）：值是 slug
   （`system` / `light` / `dark`，语言 `system` / `en` / `zh-CN`），语言 `system` 存 `None`

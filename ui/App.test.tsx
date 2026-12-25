@@ -142,6 +142,8 @@ test("the power limits, charge ceiling and clock offsets are sliders", async () 
   const app = await open(".", window);
   await app.press("id:rail-performance");
   expect(app.texts()).toContain("PL1 (sustained)");
+  // Unreadable limits are left out, never announced as unavailable.
+  expect(app.texts()).not.toContain("Power limits unavailable");
   await app.press("id:rail-battery");
   expect(app.texts()).toContain("Charge limit");
   await app.press("id:rail-graphics");
@@ -155,4 +157,60 @@ test("the settings page shows the version and the update button", async () => {
   const texts = app.texts();
   expect(texts.some((text) => /^RMechrevo \d+\.\d+\.\d+$/.test(text))).toBe(true);
   expect(texts).toContain("Check for updates");
+});
+
+type Frame = { x: number; y: number; width: number; height: number };
+
+function measured(app: { layout: (selector: string) => Frame | null }, id: string): Frame {
+  const frame = app.layout(`id:${id}`);
+  expect(frame).not.toBeNull();
+  return frame as Frame;
+}
+
+// The dashboard's three cards per row are one flex share each, so the mode card
+// is exactly as wide as a fan card, and a card that stretches to its row is as
+// tall as the tallest card beside it.
+function expectDashboardRows(app: { layout: (selector: string) => Frame | null }) {
+  const mode = measured(app, "card-mode");
+  const cpu = measured(app, "card-cpu");
+  const gpu = measured(app, "card-gpu");
+  const fans = measured(app, "card-fans");
+  const memory = measured(app, "card-memory");
+  const battery = measured(app, "card-battery");
+  expect(Math.abs(mode.width - fans.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(cpu.width - fans.width)).toBeLessThanOrEqual(1);
+  // The mode card is as tall as the processor card, the memory card as tall as
+  // the fans card.
+  expect(Math.abs(mode.height - cpu.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(memory.height - fans.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(gpu.height - cpu.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(battery.height - fans.height)).toBeLessThanOrEqual(1);
+  const power = measured(app, "card-power");
+  const display = measured(app, "card-display");
+  expect(Math.abs(power.height - display.height)).toBeLessThanOrEqual(1);
+  return { mode, cpu, fans, memory };
+}
+
+test("the dashboard cards are flush in their rows at the default window", async () => {
+  const app = await open(".", { width: 1234, height: 844, platform: "windows" });
+  const cards = expectDashboardRows(app);
+  // The row is laid out from the window, not from a fixed width: the third card
+  // ends 24 px from the right edge, the page's padding.
+  const battery = measured(app, "card-battery");
+  expect(battery.x + battery.width).toBeGreaterThan(1234 - 24 - 80);
+  expect(battery.x + battery.width).toBeLessThanOrEqual(1234);
+  expect(cards.mode.width).toBeGreaterThan(cards.fans.width * 0.9);
+  // The mode card's caption carries the limits when they can be read and stays
+  // empty otherwise: no "unavailable" text anywhere on the page.
+  expect(app.texts()).not.toContain("Power limits unavailable");
+});
+
+test("the dashboard rows keep their proportions at the startup window size", async () => {
+  // 946.7 x 666.7 pt is the 1420 x 1000 px startup window at 150 % scale: the
+  // relations must hold there, not only in a roomy window.
+  const app = await open(".", { width: 947, height: 667, platform: "windows" });
+  const { mode } = expectDashboardRows(app);
+  // Same relations, narrower cards: the share follows the window.
+  expect(mode.width).toBeLessThan(300);
+  expect(mode.width).toBeGreaterThan(240);
 });

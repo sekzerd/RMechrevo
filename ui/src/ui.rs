@@ -105,9 +105,34 @@ pub fn card_with(
     caption: Option<std::rc::Rc<dyn Fn() -> String>>,
     body: impl IntoElement,
 ) -> impl IntoElement {
+    surface(title, caption, body, None)
+}
+
+/// A card that takes the height of the row it sits in, so the cards of one row
+/// end flush at any window size. `id` is the id tests measure it by.
+pub fn card_fill(
+    id: &'static str,
+    title: impl IntoReactive<SharedString>,
+    caption: Option<std::rc::Rc<dyn Fn() -> String>>,
+    body: impl IntoElement,
+) -> impl IntoElement {
+    surface(title, caption, body, Some(id))
+}
+
+fn surface(
+    title: impl IntoReactive<SharedString>,
+    caption: Option<std::rc::Rc<dyn Fn() -> String>>,
+    body: impl IntoElement,
+    id: Option<&'static str>,
+) -> impl IntoElement {
     let title = title.into_reactive();
-    view()
-        .flex_col()
+    let mut card = view();
+    if let Some(id) = id {
+        // A stretching card is a flex item of its row: `flex_1` makes it fill
+        // the height the row settled on, whatever the window is.
+        card = card.test_id(id).flex_1().min_h(px(0.0));
+    }
+    card.flex_col()
         .bg(move || ui().card)
         .border_1()
         .border_color(move || ui().border)

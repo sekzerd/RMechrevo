@@ -9,12 +9,13 @@ use rm_types::PerfMode;
 use crate::format::{bytes, clock, duty, rpm, temperature, watts};
 use crate::i18n::tr;
 use crate::state::{self, display, mode, sample};
-use crate::theme::{Weight, ui_text};
-use crate::ui::{bar, card, card_with, gauge, page_heading, segment};
+use crate::theme::{Ellipsis, Weight, ui_text};
+use crate::ui::{bar, card_fill, gauge, page_heading, segment};
 
-/// The four tier buttons.
+/// The four tier buttons, wrapping onto a second line when the card is too
+/// narrow for one row of four.
 fn segments() -> impl IntoElement {
-    view().flex_row().gap(px(6.0)).children(
+    view().flex_row().flex_wrap().gap(px(6.0)).children(
         [
             ("Silent", PerfMode::Silent),
             ("Balanced", PerfMode::Balanced),
@@ -32,34 +33,48 @@ fn segments() -> impl IntoElement {
     )
 }
 
+/// The card's caption: the two limits the firmware reports. Empty when this
+/// machine cannot read them, so the card says nothing rather than "unavailable".
 fn limits_summary() -> String {
     let limits = sample().get().limits.clone();
     match (limits.pl1, limits.pl2) {
         (Some(pl1), Some(pl2)) => format!("PL1 {pl1} W · PL2 {pl2} W"),
-        _ => tr("Power limits unavailable"),
+        _ => String::new(),
     }
 }
 
 fn mode_card() -> impl IntoElement {
-    card_with(
+    card_fill(
+        "card-mode",
         move || tr("Performance mode"),
         Some(Rc::new(limits_summary)),
-        view().flex_col().gap(px(12.0)).child(segments()),
+        // The tier row takes the card's spare height, so four buttons in a card
+        // as tall as the processor's still sit centred.
+        view()
+            .flex_col()
+            .flex_1()
+            .justify_center()
+            .child(segments()),
     )
 }
 
 fn cpu_card() -> impl IntoElement {
-    card(
+    card_fill(
+        "card-cpu",
         move || tr("Processor"),
+        None,
         view()
             .flex_col()
             .gap(px(10.0))
-            .child(ui_text(
-                move || sample().get().cpu_name.clone(),
-                12.0,
-                Weight::Body,
-                |p| p.muted,
-            ))
+            .child(
+                ui_text(
+                    move || sample().get().cpu_name.clone(),
+                    12.0,
+                    Weight::Body,
+                    |p| p.muted,
+                )
+                .ellipsis(),
+            )
             .child(gauge(
                 move || sample().get().cpu_load,
                 move || {
@@ -96,17 +111,22 @@ fn cpu_card() -> impl IntoElement {
 }
 
 fn gpu_card() -> impl IntoElement {
-    card(
+    card_fill(
+        "card-gpu",
         move || tr("Graphics"),
+        None,
         view()
             .flex_col()
             .gap(px(10.0))
-            .child(ui_text(
-                move || sample().get().gpu_name.clone(),
-                12.0,
-                Weight::Body,
-                |p| p.muted,
-            ))
+            .child(
+                ui_text(
+                    move || sample().get().gpu_name.clone(),
+                    12.0,
+                    Weight::Body,
+                    |p| p.muted,
+                )
+                .ellipsis(),
+            )
             .child(gauge(
                 move || sample().get().gpu_load.unwrap_or(0.0),
                 move || temperature(sample().get().gpu_temp),
@@ -142,10 +162,13 @@ fn gpu_card() -> impl IntoElement {
 }
 
 fn fans_card() -> impl IntoElement {
-    card(
+    card_fill(
+        "card-fans",
         move || tr("Fans"),
+        None,
         view()
             .flex_col()
+            .flex_1()
             .gap(px(12.0))
             .child(fan_row(
                 "CPU",
@@ -195,10 +218,13 @@ fn fan_row(
 }
 
 fn memory_card() -> impl IntoElement {
-    card(
+    card_fill(
+        "card-memory",
         move || tr("Memory"),
+        None,
         view()
             .flex_col()
+            .flex_1()
             .gap(px(10.0))
             .child(ui_text(
                 move || {
@@ -225,8 +251,10 @@ fn memory_card() -> impl IntoElement {
 }
 
 fn battery_card() -> impl IntoElement {
-    card(
+    card_fill(
+        "card-battery",
         move || tr("Battery"),
+        None,
         view()
             .flex_col()
             .gap(px(10.0))
@@ -287,8 +315,10 @@ fn battery_card() -> impl IntoElement {
 }
 
 fn power_card() -> impl IntoElement {
-    card(
+    card_fill(
+        "card-power",
         move || tr("Power limits"),
+        None,
         view()
             .flex_col()
             .gap(px(6.0))
@@ -332,8 +362,10 @@ fn power_card() -> impl IntoElement {
 }
 
 fn display_card() -> impl IntoElement {
-    card(
+    card_fill(
+        "card-display",
         move || tr("Display"),
+        None,
         view()
             .flex_col()
             .gap(px(6.0))
@@ -379,28 +411,33 @@ pub fn content() -> impl IntoElement {
                     Some(Rc::new(move || state::machine().model)),
                     Vec::new(),
                 ))
+                // Three equal columns per row: the ratio is a flex share, so the
+                // cards follow the window width instead of a fixed pixel size.
                 .child(
                     view()
                         .flex_row()
+                        .items_stretch()
                         .gap(px(14.0))
-                        .child(view().flex_grow(1.6).child(mode_card()))
-                        .child(view().flex_grow(1.0).child(cpu_card()))
-                        .child(view().flex_grow(1.0).child(gpu_card())),
+                        .child(view().flex_1().min_w(px(0.0)).child(mode_card()))
+                        .child(view().flex_1().min_w(px(0.0)).child(cpu_card()))
+                        .child(view().flex_1().min_w(px(0.0)).child(gpu_card())),
                 )
                 .child(
                     view()
                         .flex_row()
+                        .items_stretch()
                         .gap(px(14.0))
-                        .child(view().flex_grow(1.0).child(fans_card()))
-                        .child(view().flex_grow(1.0).child(memory_card()))
-                        .child(view().flex_grow(1.0).child(battery_card())),
+                        .child(view().flex_1().min_w(px(0.0)).child(fans_card()))
+                        .child(view().flex_1().min_w(px(0.0)).child(memory_card()))
+                        .child(view().flex_1().min_w(px(0.0)).child(battery_card())),
                 )
                 .child(
                     view()
                         .flex_row()
+                        .items_stretch()
                         .gap(px(14.0))
-                        .child(view().flex_grow(1.0).child(power_card()))
-                        .child(view().flex_grow(1.0).child(display_card())),
+                        .child(view().flex_1().min_w(px(0.0)).child(power_card()))
+                        .child(view().flex_1().min_w(px(0.0)).child(display_card())),
                 ),
         )
 }
